@@ -73,25 +73,43 @@ export function autoGroups(
 }
 
 /**
- * Groupes mixtes : les filles, puis les garçons, puis les élèves dont le sexe n'est pas renseigné sont distribués
- * à la suite, en serpentin (1, 2, 3, 3, 2, 1…). Chaque groupe reçoit ainsi autant de filles (à une près) et autant
- * de garçons (à un près), et les effectifs restent équilibrés. Avec des notes, chaque sexe est rangé du meilleur au
- * moins bon avant la distribution (groupes hétérogènes) ; sinon, l'ordre est tiré au hasard.
+ * Groupes mixtes. Les tailles sont fixées d'abord (les groupes qui ont un élève de plus sont tirés au hasard), puis
+ * les filles, les garçons et enfin les élèves dont le sexe n'est pas renseigné sont placés un par un dans le groupe
+ * qui en a le moins par rapport à sa taille (à égalité : le moins fort jusque-là avec des notes, sinon au hasard).
+ * Chaque groupe a donc autant de filles et de garçons que possible, y compris un groupe plus petit, et rien ne
+ * dépend de l'ordre de la liste. Avec des notes (groupes hétérogènes), chaque sexe est placé du meilleur au moins bon.
  */
 function mixedGroups(students: Student[], n: number, scores: Record<ID, number>, rand: () => number): Record<ID, number> {
   const order = (list: Student[]) => {
     const scored = list.filter((s) => scores[s.id] !== undefined).sort((a, b) => scores[b.id] - scores[a.id]);
     return [...scored, ...shuffle(list.filter((s) => scores[s.id] === undefined), rand)];
   };
-  const queue = [...order(students.filter((s) => s.sex === 'F')), ...order(students.filter((s) => s.sex === 'G')), ...shuffle(students.filter((s) => s.sex !== 'F' && s.sex !== 'G'), rand)];
-  // Point de départ tiré au hasard : ce n'est pas toujours le groupe 1 qui prend la fille ou le garçon en plus.
-  const shift = Math.floor(rand() * n);
+  const total = students.length;
+  const bigger = new Set(shuffle([...Array(n).keys()], rand).slice(0, total % n));
+  const size = Array.from({ length: n }, (_, g) => Math.floor(total / n) + (bigger.has(g) ? 1 : 0));
+  const filled = Array.from({ length: n }, () => 0);
+  const level = Array.from({ length: n }, () => 0);
   const assign: Record<ID, number> = {};
-  queue.forEach((s, i) => {
-    const round = Math.floor(i / n);
-    const g = round % 2 === 0 ? i % n : n - 1 - (i % n);
-    assign[s.id] = ((g + shift) % n) + 1;
-  });
+  for (const list of [order(students.filter((s) => s.sex === 'F')), order(students.filter((s) => s.sex === 'G')), order(students.filter((s) => s.sex !== 'F' && s.sex !== 'G'))]) {
+    const count = Array.from({ length: n }, () => 0);
+    for (const s of list) {
+      let best = -1;
+      let bestKey: number[] = [];
+      for (const g of shuffle([...Array(n).keys()], rand)) {
+        if (filled[g] >= size[g]) continue;
+        // Part de ce sexe dans le groupe une fois l'élève ajouté, puis niveau du groupe (hétérogènes).
+        const key = [Math.round(((count[g] + 1) / size[g]) * 1e6), level[g]];
+        if (best < 0 || key[0] < bestKey[0] || (key[0] === bestKey[0] && key[1] < bestKey[1])) {
+          best = g;
+          bestKey = key;
+        }
+      }
+      assign[s.id] = best + 1;
+      filled[best]++;
+      count[best]++;
+      level[best] += scores[s.id] ?? 0;
+    }
+  }
   return assign;
 }
 
