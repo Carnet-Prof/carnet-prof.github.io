@@ -698,3 +698,18 @@ code.formula { font-family: ui-monospace, Consolas, monospace; background: var(-
 .invest-note { text-align: center; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .invest-note.is-down { color: var(--danger); }
 .invest-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); }
+
+/* Notes sur les élèves (src/components/StudentNotes.tsx) */
+.note-students { display: grid; gap: 2px; }
+.note-student { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 6px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.note-student:hover { background: var(--surface-2); }
+.note-student .grow { display: grid; gap: 2px; min-width: 0; }
+.note-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-count { min-width: 24px; padding: 1px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 0.85rem; text-align: center; }
+.note-back { border: 0; background: none; padding: 0; cursor: pointer; align-self: flex-start; }
+.note-add { padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.note-list { display: grid; gap: 8px; }
+.note-item { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.note-text { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-icon { position: relative; }
+.note-dot { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 0.7rem; line-height: 16px; text-align: center; }

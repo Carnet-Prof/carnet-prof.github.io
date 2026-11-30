@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
 import type { ID } from '../types';
 import { deriveKey, isEnvelope, newSalt, open, seal, type Envelope } from '../lib/crypto';
-import { INVESTMENT_START, emptyPrivate, mergePrivate, normalizePrivate, remapStudents, restorePrivate, samePrivate, stampGrouping, stampMarks, type Grouping, type PrivateDoc, type SavedGrouping, type SavedTournament, type Student, type StudentMarks } from '../lib/privateData';
+import { INVESTMENT_START, emptyPrivate, mergePrivate, normalizePrivate, remapStudents, restorePrivate, samePrivate, stampGrouping, stampMarks, type Grouping, type PrivateDoc, type SavedGrouping, type SavedTournament, type Student, type StudentNote, type StudentMarks } from '../lib/privateData';
 import { GithubError, getFile, putFile, type GithubConfig } from '../lib/github';
 
 // Coffre des données des élèves : chiffré sur l'appareil (IndexedDB) et, si la synchronisation est réglée,
@@ -43,6 +43,8 @@ interface VaultState {
   saveTournament: (id: ID, x: Omit<SavedTournament, 't'>) => void;
   /** Notes d'investissement d'une classe : élève → nouvelle note (seuls ceux donnés changent). */
   setInvestment: (classId: ID, notes: Record<ID, number>) => void;
+  /** Élément à retenir sur un élève (créé ou modifié). Suppression : `deleted: true`. */
+  saveStudentNote: (id: ID, x: Omit<StudentNote, 't'>) => void;
   /** Efface tous les élèves et résultats (fin d'année), sur tous les appareils synchronisés. */
   wipe: () => void;
 }
@@ -190,6 +192,13 @@ export const useVault = create<VaultState>((set, get) => ({
     void persist();
   },
 
+  saveStudentNote(id, x) {
+    const doc = get().doc;
+    const note: StudentNote = x.deleted ? { studentId: x.studentId, classId: x.classId, date: x.date, text: '', deleted: true, t: Date.now() } : { ...x, t: Date.now() };
+    set({ doc: { ...doc, studentNotes: { ...doc.studentNotes, [id]: note } }, revision: get().revision + 1 });
+    void persist();
+  },
+
   wipe() {
     const doc = get().doc;
     const t = Date.now();
@@ -200,7 +209,8 @@ export const useVault = create<VaultState>((set, get) => ({
     const savedGroups = Object.fromEntries(Object.entries(doc.savedGroups).map(([id, g]) => [id, { ...g, assign: {}, count: 0, deleted: true, t }]));
     const tournaments = Object.fromEntries(Object.entries(doc.tournaments).map(([id, x]) => [id, { ...x, name: '', state: null, deleted: true, t }]));
     const investment = Object.fromEntries(Object.entries(doc.investment).map(([id, rows]) => [id, Object.fromEntries(Object.keys(rows).map((s) => [s, { v: INVESTMENT_START, t }]))]));
-    set({ doc: { version: 1, rosters, sheets, groups, savedGroups, tournaments, investment }, revision: get().revision + 1 });
+    const studentNotes = Object.fromEntries(Object.entries(doc.studentNotes).map(([id, x]) => [id, { studentId: x.studentId, date: x.date, text: '', deleted: true, t }]));
+    set({ doc: { version: 1, rosters, sheets, groups, savedGroups, tournaments, investment, studentNotes }, revision: get().revision + 1 });
     void persist();
   },
 }));

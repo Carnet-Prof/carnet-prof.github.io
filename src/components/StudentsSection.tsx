@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ClipboardPaste, Lock, Plus, X } from 'lucide-react';
+import { ClipboardPaste, Lock, NotebookPen, Plus, X } from 'lucide-react';
 import type { Klass } from '../types';
 import { useStudents, useVault } from '../store/vault';
 import { confirmDialog, toastUndo } from '../store/ui';
@@ -8,6 +8,7 @@ import { uid } from '../lib/util';
 import { Button, Card, IconButton, Modal, Section, TextArea } from './ui';
 import { VaultConflict, VaultGate } from './VaultGate';
 import { VaultHistoryButton } from './VaultHistory';
+import { StudentNotesModal } from './StudentNotes';
 
 /** Élèves de la classe (chiffrés) : pour remplir les fiches d'évaluation dans l'application. */
 export function StudentsSection({ klass }: { klass: Klass }) {
@@ -16,6 +17,9 @@ export function StudentsSection({ klass }: { klass: Klass }) {
   const [open, setOpen] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState('');
+  const [notesOf, setNotesOf] = useState<string | null>(null);
+  const allNotes = useVault((s) => s.doc.studentNotes);
+  const countNotes = (id: string) => Object.values(allNotes).filter((x) => !x.deleted && x.studentId === id).length;
   const set = (list: typeof students) => useVault.getState().setStudents(klass.id, list);
   // Garçon / fille : cocher une case, la recocher l'enlève (pour les barèmes différenciés).
   const setSex = (id: string, sex: 'F' | 'G') =>
@@ -67,6 +71,10 @@ export function StudentsSection({ klass }: { klass: Klass }) {
                   <input type="checkbox" checked={s.sex === 'F'} onChange={() => setSex(s.id, 'F')} aria-label={`${s.name || 'Élève'} : fille`} />
                   <span>F</span>
                 </label>
+                <IconButton label={`Notes sur ${s.name || 'cet élève'}`} className="note-icon" onClick={() => setNotesOf(s.id)}>
+                  <NotebookPen size={16} />
+                  {countNotes(s.id) > 0 && <span className="note-dot">{countNotes(s.id)}</span>}
+                </IconButton>
                 <IconButton
                   label={`Retirer ${s.name}`}
                   onClick={() => {
@@ -90,6 +98,7 @@ export function StudentsSection({ klass }: { klass: Klass }) {
           </Card>
         )}
       </VaultGate>
+      {notesOf && <StudentNotesModal klass={klass} studentId={notesOf} onClose={() => setNotesOf(null)} />}
       {pasting && (
         <Modal
           title={`Élèves de ${klass.name}`}
@@ -129,6 +138,7 @@ export function VaultSettings() {
   const conflict = useVault((s) => s.conflict);
   const count = Object.values(doc.rosters).reduce((n, r) => n + r.students.length, 0);
   const filled = Object.values(doc.sheets).filter((rows) => Object.values(rows).some((r) => Object.keys(r.v).length)).length;
+  const notes = Object.values(doc.studentNotes).filter((x) => !x.deleted).length;
   return (
     <Section title="Données des élèves (chiffrées)">
       <Card className="stack" style={{ gap: 10 }}>
@@ -139,7 +149,7 @@ export function VaultSettings() {
           <>
             {conflict && <VaultConflict />}
             <p className="small">
-              <strong>{count}</strong> élèves · <strong>{filled}</strong> fiches remplies
+              <strong>{count}</strong> élèves · <strong>{filled}</strong> fiches remplies · <strong>{notes}</strong> notes sur les élèves
             </p>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <Button size="sm" icon={<Lock size={15} />} onClick={() => void useVault.getState().lock()}>
@@ -151,8 +161,8 @@ export function VaultSettings() {
                 variant="danger"
                 onClick={async () => {
                   const ok = await confirmDialog({
-                    title: 'Effacer tous les élèves et leurs résultats ?',
-                    message: 'Sur cet appareil et sur les appareils synchronisés. Exportez les fiches en Excel avant si vous voulez les garder.',
+                    title: 'Effacer tous les élèves, leurs résultats et les notes sur les élèves ?',
+                    message: "Sur cet appareil et sur les appareils synchronisés. Exportez les fiches en Excel avant si vous voulez les garder. Mettez d'abord l'application à jour sur tous vos appareils (rechargez-la) : une ancienne version garderait les notes sur les élèves.",
                     confirmLabel: 'Tout effacer',
                     danger: true,
                   });

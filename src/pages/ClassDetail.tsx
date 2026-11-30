@@ -8,6 +8,7 @@ import { NewCycleModal } from '../components/CycleModals';
 import { ClassYear } from '../components/ClassYear';
 import { StudentsSection } from '../components/StudentsSection';
 import { InvestmentButton } from '../components/InvestmentModal';
+import { StudentNotesButton } from '../components/StudentNotes';
 import { useData } from '../store/data';
 import { classCycles, cycleLessons } from '../store/selectors';
 import { clearLessons, saveLessonAsTemplate } from '../store/actions';
@@ -110,6 +111,7 @@ export function ClassDetailPage() {
               Modifier / emploi du temps
             </Button>
             <InvestmentButton klass={klass} />
+            <StudentNotesButton klass={klass} />
             <Menu
               items={[
                 {

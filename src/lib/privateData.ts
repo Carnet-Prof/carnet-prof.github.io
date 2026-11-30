@@ -62,6 +62,19 @@ export interface InvestmentNote {
   t: number;
 }
 
+/** Élément à retenir sur un élève (suivi : santé, comportement, aménagement, échange avec la famille…). */
+export interface StudentNote {
+  studentId: ID;
+  /** Classe de l'élève au moment de la note : ses notes restent visibles s'il est retiré de la liste. */
+  classId?: ID;
+  text: string;
+  /** Jour concerné (AAAA-MM-JJ). */
+  date: string;
+  t: number;
+  /** Supprimé : gardé vide pour que la suppression passe aux autres appareils. */
+  deleted?: boolean;
+}
+
 /** Note de départ (et après « Réinitialiser »). */
 export const INVESTMENT_START = 20;
 
@@ -79,12 +92,14 @@ export interface PrivateDoc {
   tournaments: Record<ID, SavedTournament>;
   /** Notes d'investissement : classe → élève → note. Élève absent de la liste = note de départ. */
   investment: Record<ID, Record<ID, InvestmentNote>>;
+  /** Éléments à retenir sur les élèves, par identifiant de note. */
+  studentNotes: Record<ID, StudentNote>;
 }
 
-export const emptyPrivate = (): PrivateDoc => ({ version: 1, rosters: {}, sheets: {}, groups: {}, savedGroups: {}, tournaments: {}, investment: {} });
+export const emptyPrivate = (): PrivateDoc => ({ version: 1, rosters: {}, sheets: {}, groups: {}, savedGroups: {}, tournaments: {}, investment: {}, studentNotes: {} });
 
 /** Coffre d'une version précédente (sans groupes) : on complète. */
-export const normalizePrivate = (d: Partial<PrivateDoc>): PrivateDoc => ({ ...emptyPrivate(), ...d, groups: d.groups ?? {}, savedGroups: d.savedGroups ?? {}, tournaments: d.tournaments ?? {}, investment: d.investment ?? {} });
+export const normalizePrivate = (d: Partial<PrivateDoc>): PrivateDoc => ({ ...emptyPrivate(), ...d, groups: d.groups ?? {}, savedGroups: d.savedGroups ?? {}, tournaments: d.tournaments ?? {}, investment: d.investment ?? {}, studentNotes: d.studentNotes ?? {} });
 
 const newest = <T extends { t: number }>(x: T | undefined, y: T | undefined) => (!x ? y! : !y ? x : y.t > x.t ? y : x);
 
@@ -97,6 +112,7 @@ export function mergePrivate(a0: PrivateDoc, b0: PrivateDoc): PrivateDoc {
   for (const id of new Set([...Object.keys(a.groups), ...Object.keys(b.groups)])) out.groups[id] = mergeGrouping(a.groups[id], b.groups[id]);
   for (const id of new Set([...Object.keys(a.savedGroups), ...Object.keys(b.savedGroups)])) out.savedGroups[id] = newest(a.savedGroups[id], b.savedGroups[id]);
   for (const id of new Set([...Object.keys(a.tournaments), ...Object.keys(b.tournaments)])) out.tournaments[id] = newest(a.tournaments[id], b.tournaments[id]);
+  for (const id of new Set([...Object.keys(a.studentNotes), ...Object.keys(b.studentNotes)])) out.studentNotes[id] = newest(a.studentNotes[id], b.studentNotes[id]);
   for (const id of new Set([...Object.keys(a.investment), ...Object.keys(b.investment)])) {
     const x = a.investment[id] ?? {};
     const y = b.investment[id] ?? {};
@@ -202,6 +218,7 @@ export function summarizePrivate(d: PrivateDoc) {
     tournaments: Object.values(d.tournaments ?? {}).filter((x) => !x.deleted).length,
     /** Classes où au moins une note d'investissement n'est plus à 20. */
     investment: Object.values(d.investment ?? {}).filter((rows) => Object.values(rows).some((r) => r.v !== INVESTMENT_START)).length,
+    notes: Object.values(d.studentNotes ?? {}).filter((x) => !x.deleted).length,
   };
 }
 
@@ -235,6 +252,7 @@ export function remapStudents(doc: PrivateDoc, target: PrivateDoc): PrivateDoc {
     savedGroups: Object.fromEntries(Object.entries(doc.savedGroups).map(([id, g]) => [id, reG(g)])),
     tournaments: Object.fromEntries(Object.entries(doc.tournaments ?? {}).map(([id, x]) => [id, { ...x, state: deep(x.state) }])),
     investment: Object.fromEntries(Object.entries(doc.investment ?? {}).map(([c, rows]) => [c, re(rows)])),
+    studentNotes: Object.fromEntries(Object.entries(doc.studentNotes ?? {}).map(([id, x]) => [id, { ...x, studentId: map[x.studentId] ?? x.studentId }])),
   };
 }
 
@@ -257,8 +275,9 @@ export function restorePrivate(current0: PrivateDoc, old0: PrivateDoc, now: numb
     savedGroups: { ...current.savedGroups },
     tournaments: { ...current.tournaments },
     investment: { ...current.investment },
+    studentNotes: { ...current.studentNotes },
   };
-  const n = { groups: 0, saved: 0, rows: 0, rosters: 0, tournaments: 0, investment: 0 };
+  const n = { groups: 0, saved: 0, rows: 0, rosters: 0, tournaments: 0, investment: 0, notes: 0 };
   for (const [classId, r] of Object.entries(old.rosters)) {
     if (r.students.length && !doc.rosters[classId]?.students.length) {
       doc.rosters[classId] = { students: r.students, updatedAt: now };
@@ -284,6 +303,12 @@ export function restorePrivate(current0: PrivateDoc, old0: PrivateDoc, now: numb
     if (x.deleted || !x.state || (cur && !cur.deleted)) continue;
     doc.tournaments[id] = { ...x, deleted: false, t: now };
     n.tournaments++;
+  }
+  for (const [id, x] of Object.entries(old.studentNotes)) {
+    const cur = doc.studentNotes[id];
+    if (x.deleted || !x.text || (cur && !cur.deleted)) continue;
+    doc.studentNotes[id] = { ...x, deleted: false, t: now };
+    n.notes++;
   }
   // Notes d'investissement : celles qui étaient modifiées et sont revenues à 20 depuis (réinitialisées, effacées).
   for (const [classId, rows] of Object.entries(old.investment)) {

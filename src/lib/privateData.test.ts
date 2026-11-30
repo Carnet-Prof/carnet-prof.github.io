@@ -168,3 +168,26 @@ describe('notes d’investissement', () => {
     expect(restorePrivate(later, doc, 100).doc.investment.c.new.v).toBe(12);
   });
 });
+
+describe('notes sur les élèves', () => {
+  const note = (t: number, text: string, deleted = false) => ({ studentId: 'old', date: '2026-11-30', text, t, ...(deleted ? { deleted } : {}) });
+
+  it('fusion note par note, une suppression passe', () => {
+    const a = { ...emptyPrivate(), studentNotes: { n1: note(10, 'asthme'), n2: note(5, 'a') } };
+    const b = { ...emptyPrivate(), studentNotes: { n1: note(12, 'asthme, ventoline'), n2: note(9, '', true), n3: note(1, 'b') } };
+    const m = mergePrivate(a, b);
+    expect(m.studentNotes.n1.text).toBe('asthme, ventoline');
+    expect(m.studentNotes.n2.deleted).toBe(true);
+    expect(Object.keys(m.studentNotes).sort()).toEqual(['n1', 'n2', 'n3']);
+    expect(mergePrivate({ version: 1, rosters: {}, sheets: {}, groups: {}, savedGroups: {}, tournaments: {} } as never, a).studentNotes.n1.t).toBe(10);
+  });
+
+  it('suit le changement d’identifiant de l’élève et se restaure après suppression', () => {
+    const doc = { ...emptyPrivate(), rosters: { c: { students: [{ id: 'old', name: 'Léa' }], updatedAt: 1 } }, studentNotes: { n1: note(1, 'asthme') } };
+    const target = { ...emptyPrivate(), rosters: { c: { students: [{ id: 'new', name: 'Léa' }], updatedAt: 2 } }, studentNotes: { n1: { ...note(5, '', true), studentId: 'new' } } };
+    expect(remapStudents(doc, target).studentNotes.n1.studentId).toBe('new');
+    const r = restorePrivate(target, doc, 100);
+    expect(r.notes).toBe(1);
+    expect(r.doc.studentNotes.n1).toMatchObject({ studentId: 'new', text: 'asthme', deleted: false, t: 100 });
+  });
+});
