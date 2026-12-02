@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Save, Shuffle, Trash2, Users } from 'lucide-react';
+import { Eraser, Save, Shuffle, Trash2, Users } from 'lucide-react';
 import type { ID, Klass, Lesson } from '../types';
 import { useStudents, useVault } from '../store/vault';
 import { useData } from '../store/data';
@@ -8,7 +8,7 @@ import { autoGroups, byGroup } from '../lib/grouping';
 import type { Grouping, Student } from '../lib/privateData';
 import { formatShort } from '../lib/dates';
 import { cls, plural, uid } from '../lib/util';
-import { Button, Field, Modal, NumberInput, Tabs } from './ui';
+import { Button, Field, Modal, NumberInput, Tabs, TextInput } from './ui';
 import { VaultGate } from './VaultGate';
 import { groupColor, ParityCheck, useParity } from './GroupsTools';
 
@@ -164,6 +164,123 @@ function RandomGroups({ classId, onSave, saveLabel }: { classId: ID; onSave: (g:
   );
 }
 
+/**
+ * Groupes faits à la main : on choisit un groupe, puis on touche les élèves à y mettre. Toucher un élève déjà dans
+ * ce groupe le remet « sans groupe ». Départ : les groupes de la séance s'il y en a.
+ */
+function ManualGroups({ classId, initial, onSaveLesson }: { classId: ID; initial?: NewGroups; onSaveLesson: (g: NewGroups) => Promise<unknown> }) {
+  const students = useStudents(classId);
+  const [count, setCount] = useState<number | null>(initial?.count || 4);
+  const [assign, setAssign] = useState<Record<ID, number>>(() => ({ ...(initial?.assign ?? {}) }));
+  const [target, setTarget] = useState(1);
+  const [name, setName] = useState('');
+  const n = count ?? 0;
+  const sorted = useMemo(() => [...students].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })), [students]);
+  if (!students.length) return <p className="muted">Pas encore d'élèves dans cette classe : ajoutez-les depuis la page de la classe.</p>;
+
+  const groupOf = (id: ID) => (assign[id] && assign[id] <= n ? assign[id] : 0);
+  const cur = Math.min(target, Math.max(1, n));
+  const tap = (id: ID) =>
+    setAssign((prev) => {
+      const next = { ...prev };
+      if (groupOf(id) === cur) delete next[id];
+      else next[id] = cur;
+      return next;
+    });
+  const result = (): NewGroups => ({
+    count: n,
+    assign: Object.fromEntries(Object.entries(assign).filter(([sid, g]) => g > 0 && g <= n && students.some((s) => s.id === sid))),
+  });
+  const placed = sorted.filter((s) => groupOf(s.id) > 0).length;
+  const left = sorted.filter((s) => !groupOf(s.id));
+
+  const saveClass = () => {
+    const label = name.trim() || `Faits à la main le ${new Date().toLocaleDateString('fr-FR')}`;
+    useVault.getState().saveGroups(uid(), { classId, name: label, ...result() });
+    toast(`Groupes enregistrés pour la classe (« ${label} ») : à reprendre dans « Groupes déjà faits ».`, { tone: 'success' });
+  };
+
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      <Field label="Nombre de groupes">
+        <NumberInput value={count} min={1} max={students.length} onChange={setCount} />
+      </Field>
+      {!n ? (
+        <p className="error-text small">Indiquez le nombre de groupes.</p>
+      ) : (
+        <>
+          <div>
+            <p className="small" style={{ margin: '0 0 6px' }}>
+              1. Choisissez un groupe. 2. Touchez les élèves à y mettre (touchez-les de nouveau pour les retirer).
+            </p>
+            <div className="group-names">
+              {Array.from({ length: n }, (_, i) => i + 1).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  className={cls('group-name manual-target', g === cur && 'is-current')}
+                  style={{ ['--grp' as string]: groupColor(g) }}
+                  aria-pressed={g === cur}
+                  onClick={() => setTarget(g)}
+                >
+                  Groupe {g} ({sorted.filter((s) => groupOf(s.id) === g).length})
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="manual-pool" style={{ ['--grp' as string]: groupColor(cur) }}>
+            <strong className="small">{left.length ? `Sans groupe (${left.length}) : touchez pour mettre dans le groupe ${cur}` : 'Tous les élèves sont placés.'}</strong>
+            <div className="group-names">
+              {left.map((s) => (
+                <button key={s.id} type="button" className="group-name" onClick={() => tap(s.id)}>
+                  {s.name || 'Élève sans nom'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="random-groups">
+            {Array.from({ length: n }, (_, i) => i + 1).map((g) => (
+              <div key={g} className={cls('random-group', g === cur && 'manual-current')} style={{ ['--grp' as string]: groupColor(g) }}>
+                <button type="button" className="random-group-title manual-title" onClick={() => setTarget(g)}>
+                  Groupe {g}
+                </button>
+                <div className="group-names">
+                  {sorted
+                    .filter((s) => groupOf(s.id) === g)
+                    .map((s) => (
+                      <button key={s.id} type="button" className="group-name group-name-in" title={g === cur ? 'Retirer du groupe' : `Mettre dans le groupe ${cur}`} onClick={() => tap(s.id)}>
+                        {s.name || 'Élève sans nom'}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="stack" style={{ gap: 8 }}>
+            {left.length > 0 && placed > 0 && <p className="muted small">{plural(left.length, 'élève')} sans groupe : vous pouvez enregistrer quand même.</p>}
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <Button variant="primary" icon={<Save size={16} />} disabled={!placed} onClick={() => void onSaveLesson(result())}>
+                Enregistrer dans la séance
+              </Button>
+              <Button size="sm" variant="ghost" icon={<Eraser size={15} />} disabled={!placed} onClick={() => setAssign({})}>
+                Tout vider
+              </Button>
+            </div>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <Field label="Nom pour les reprendre plus tard (facultatif)">
+                <TextInput value={name} onChange={setName} placeholder="Ex. : Équipes de volley" />
+              </Field>
+              <Button icon={<Save size={16} />} disabled={!placed} onClick={saveClass}>
+                Enregistrer pour la classe
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Bouton « Groupes » d'une fiche de séance : voir les groupes faits pour cette séance, en tirer au hasard ou en reprendre. */
 export function LessonGroupsButton({ lesson }: { lesson: Lesson }) {
   const [open, setOpen] = useState(false);
@@ -193,7 +310,7 @@ function LessonGroups({ lesson }: { lesson: Lesson }) {
   const classId = lesson.classId ?? '';
   const students = useStudents(classId);
   const grouping = useVault((s) => s.doc.groups[lesson.id]);
-  const [mode, setMode] = useState<'view' | 'random' | 'reuse'>(grouping?.count ? 'view' : 'random');
+  const [mode, setMode] = useState<'view' | 'random' | 'manual' | 'reuse'>(grouping?.count ? 'view' : 'random');
   const set = (g: NewGroups | null) => useVault.getState().setGroups(lesson.id, g);
 
   const remove = async () => {
@@ -207,12 +324,13 @@ function LessonGroups({ lesson }: { lesson: Lesson }) {
 
   return (
     <div className="stack" style={{ gap: 12 }}>
-      <Tabs<'view' | 'random' | 'reuse'>
+      <Tabs<'view' | 'random' | 'manual' | 'reuse'>
         value={mode}
         onChange={setMode}
         tabs={[
           ...(grouping?.count ? [{ id: 'view' as const, label: 'Groupes de la séance' }] : []),
           { id: 'random', label: 'Au hasard' },
+          { id: 'manual', label: 'À la main' },
           { id: 'reuse', label: 'Groupes déjà faits' },
         ]}
       />
@@ -226,6 +344,17 @@ function LessonGroups({ lesson }: { lesson: Lesson }) {
             </Button>
           </div>
         </>
+      ) : mode === 'manual' ? (
+        <ManualGroups
+          classId={classId}
+          initial={grouping?.count ? { assign: grouping.assign, count: grouping.count } : undefined}
+          onSaveLesson={async (g) => {
+            if (!(await replace())) return;
+            set(g);
+            toast('Groupes enregistrés dans la séance.', { tone: 'success' });
+            setMode('view');
+          }}
+        />
       ) : mode === 'random' ? (
         <RandomGroups
           classId={classId}

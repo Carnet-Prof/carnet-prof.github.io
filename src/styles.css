@@ -310,6 +310,8 @@ input[type='checkbox'] { accent-color: var(--primary); width: 18px; height: 18px
 .tabs { display: flex; gap: 4px; padding: 4px; background: var(--surface-2); border-radius: 12px; width: fit-content; max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tab { border: 0; background: transparent; padding: 7px 14px; border-radius: 9px; font-weight: 650; font-size: 0.92rem; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .tab-active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+/* Téléphone : les onglets passent à la ligne plutôt que de défiler sans qu on le voie. */
+@media (max-width: 600px) { .tabs { flex-wrap: wrap; overflow: visible; } }
 
 .seg { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 7px 12px; border-radius: 9px; font-weight: 650; font-size: 0.9rem; color: var(--muted); cursor: pointer; }
 .seg-on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
