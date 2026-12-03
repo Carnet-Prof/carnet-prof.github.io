@@ -168,7 +168,15 @@ export const useData = create<DataState>((set, get) => ({
 
 // ── Persistance (IndexedDB) ─────────────────────────────────────────────────
 
+/** Déconnexion en cours : plus rien n'est réécrit sur l'appareil (sinon le carnet reviendrait après l'effacement). */
+let wiping = false;
+export function stopPersistence() {
+  wiping = true;
+  persist.cancel();
+}
+
 const persist = debounce((data: AppData) => {
+  if (wiping) return;
   idbSet(KEY, data).catch((err) => console.error('Sauvegarde locale impossible', err));
 }, 300);
 
@@ -181,7 +189,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       const s = useData.getState();
-      if (s.loaded) persist.flush(s.data);
+      if (s.loaded && !wiping) persist.flush(s.data);
     }
   });
 }

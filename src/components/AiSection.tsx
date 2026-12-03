@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Loader } from 'lucide-react';
 import { Button, Card, Field, Section, TextInput } from './ui';
-import { AI_MODELS, getAiConfig, setAiConfig, type AiConfig, type AiTask } from '../lib/ai';
+import { AI_MODELS, aiReady, getAiConfig, setAiConfig, type AiConfig, type AiTask } from '../lib/ai';
+import { useAccount } from '../store/account';
 import { testAi } from '../lib/aiTasks';
 import { EPS_KNOWLEDGE_SECTIONS, EPS_SOURCES } from '../lib/epsKnowledge';
 import { ACTIVITY_KNOWLEDGE } from '../lib/epsActivities';
@@ -14,8 +15,9 @@ const TASKS: Array<{ id: AiTask; label: string }> = [
   { id: 'animation', label: 'Schémas animés' },
 ];
 
-/** Réglages de l'assistant : la clé d'API reste sur cet appareil. */
+/** Réglages de l'assistant : Claude passe par le compte ; une clé personnelle reste possible (sur cet appareil). */
 export function AiSection() {
+  const signedIn = !!useAccount((s) => s.user);
   const [config, setConfig] = useState<AiConfig>(getAiConfig);
   const [results, setResults] = useState<Partial<Record<AiTask, string | null>>>({});
   const [testing, setTesting] = useState(false);
@@ -35,15 +37,22 @@ export function AiSection() {
     <Section title="Assistant IA (API Claude)">
       <Card>
         <p className="muted small">
-          Claude comprend votre dictée et crée des fiches et des schémas. L'usage se paie à la demande sur votre compte API, séparé de l'abonnement Claude. Créez la clé sur{' '}
-          <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
-            la console Anthropic
-          </a>
-          . Sans clé, la dictée fonctionne avec les mots-clés.
+          Claude comprend votre dictée et crée des séances, des fiches et des schémas.{' '}
+          {signedIn ? <strong>Il fonctionne avec votre compte Carnet EPS : rien à régler.</strong> : 'Connectez-vous à votre compte pour l’utiliser.'}
         </p>
-        <Field label="Clé d'API (sur cet appareil uniquement, jamais synchronisée)">
-          <TextInput type="password" autoComplete="off" value={config.apiKey} onChange={(apiKey) => update({ ...config, apiKey: apiKey.trim() })} placeholder="sk-ant-…" />
-        </Field>
+        <details open={!!config.apiKey}>
+          <summary className="small">Utiliser ma propre clé d'API (facultatif)</summary>
+          <p className="muted small">
+            Avec votre propre clé, les appels partent directement de cet appareil et se paient sur votre compte API (créez-la sur{' '}
+            <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
+              la console Anthropic
+            </a>
+            ).
+          </p>
+          <Field label="Clé d'API (sur cet appareil uniquement, jamais synchronisée)">
+            <TextInput type="password" autoComplete="off" value={config.apiKey} onChange={(apiKey) => update({ ...config, apiKey: apiKey.trim() })} placeholder="sk-ant-…" />
+          </Field>
+        </details>
         <div className="grid grid-2" style={{ marginTop: 10 }}>
           {TASKS.map((t) => (
             <Field key={t.id} label={t.label}>
@@ -58,7 +67,7 @@ export function AiSection() {
           ))}
         </div>
         <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-          <Button size="sm" variant="primary" onClick={test} disabled={!config.apiKey || testing} icon={testing ? <Loader size={15} className="spin" /> : undefined}>
+          <Button size="sm" variant="primary" onClick={test} disabled={!aiReady() || testing} icon={testing ? <Loader size={15} className="spin" /> : undefined}>
             {testing ? 'Essai en cours…' : 'Tester les 3 fonctions'}
           </Button>
           {config.apiKey && (

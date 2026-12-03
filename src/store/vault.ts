@@ -3,7 +3,7 @@ import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
 import type { ID } from '../types';
 import { deriveKey, isEnvelope, newSalt, open, seal, type Envelope } from '../lib/crypto';
 import { INVESTMENT_START, emptyPrivate, mergePrivate, normalizePrivate, remapStudents, restorePrivate, samePrivate, stampGrouping, stampMarks, type Grouping, type PrivateDoc, type SavedGrouping, type SavedTournament, type Student, type StudentNote, type StudentMarks } from '../lib/privateData';
-import { GithubError, getFile, putFile, type GithubConfig } from '../lib/github';
+import type { RemoteStore } from '../lib/remote';
 
 // Coffre des données des élèves : chiffré sur l'appareil (IndexedDB) et, si la synchronisation est réglée,
 // dans un fichier à part du dépôt GitHub, toujours chiffré. La clé (non exportable) reste sur l'appareil
@@ -216,9 +216,15 @@ export const useVault = create<VaultState>((set, get) => ({
 }));
 
 let saving: Promise<void> = Promise.resolve();
+let wiping = false;
+/** Déconnexion : attend la dernière écriture, puis n'écrit plus rien sur l'appareil. */
+export async function stopVaultPersistence() {
+  wiping = true;
+  await saving.catch(() => {});
+}
 function persist() {
   saving = saving.then(async () => {
-    if (!key) return;
+    if (!key || wiping) return;
     await idbSet(ENVELOPE_KEY, await seal(key, salt, useVault.getState().doc));
   });
   return saving;
@@ -232,10 +238,9 @@ const EMPTY: Student[] = [];
  * Synchronisation du coffre avec le fichier chiffré du dépôt (appelée après celle du carnet).
  * Coffre fermé : on note seulement qu'il en existe un en ligne, pour proposer de l'ouvrir.
  */
-export async function syncVault(cfg: GithubConfig): Promise<void> {
-  const fileCfg = { ...cfg, path: PRIVATE_FILE };
+export async function syncVault(store: RemoteStore): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const remoteFile = await getFile(fileCfg);
+    const remoteFile = await store.get('coffre');
     let remote: Envelope | null = null;
     if (remoteFile.content) {
       try {
@@ -248,14 +253,13 @@ export async function syncVault(cfg: GithubConfig): Promise<void> {
     const st = useVault.getState();
     if (st.status !== 'open' || !key) {
       if (remote && st.status !== 'loading') useVault.setState({ remote, status: st.status === 'none' ? 'locked' : st.status });
-      if (st.status !== 'loading') useVault.setState({ checked: true });
       return;
     }
-    useVault.setState({ checked: true, ...(st.conflict ? { conflict: null } : {}) });
+    if (st.conflict) useVault.setState({ conflict: null });
     let merged = st.doc;
     if (remote) {
       if (remote.salt !== salt) {
-        useVault.setState({ conflict: remote, checked: true });
+        useVault.setState({ conflict: remote });
         throw new Error('Les données des élèves en ligne ont un autre mot de passe que cet appareil : ouvrez une fiche ou Réglages › Sauvegarde pour les réunir.');
       }
       merged = mergePrivate(st.doc, normalizePrivate(await open<PrivateDoc>(key, remote)));
@@ -266,10 +270,10 @@ export async function syncVault(cfg: GithubConfig): Promise<void> {
       if (samePrivate(merged, normalizePrivate(await open<PrivateDoc>(key, remote)))) return;
     }
     try {
-      await putFile(fileCfg, JSON.stringify(await seal(key, salt, merged)), remoteFile.sha, 'Coffre des élèves (chiffré)');
+      await store.put('coffre', JSON.stringify(await seal(key, salt, merged)), remoteFile.sha);
       return;
     } catch (err) {
-      if (err instanceof GithubError && (err.status === 409 || err.status === 422) && attempt < 2) continue;
+      if (store.isConflict(err) && attempt < 2) continue;
       throw err;
     }
   }

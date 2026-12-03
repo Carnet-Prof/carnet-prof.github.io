@@ -721,3 +721,11 @@ code.formula { font-family: ui-monospace, Consolas, monospace; background: var(-
 .manual-current { box-shadow: 0 0 0 3px color-mix(in srgb, var(--grp) 35%, transparent); }
 .manual-title { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
 .random-group .group-names { margin-top: 4px; }
+
+/* Écran de connexion (AuthScreen, src/components/AuthScreen.tsx) */
+.auth-screen { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--bg); }
+.auth-card { width: min(420px, 100%); }
+.auth-title { margin: 0; font-size: 1.5rem; display: flex; gap: 8px; align-items: center; }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2, rgba(127,127,127,.12)); }
+.auth-tabs button { border: 0; border-radius: 9px; padding: 8px; background: none; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.auth-tabs button.is-active { background: var(--surface, #fff); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }

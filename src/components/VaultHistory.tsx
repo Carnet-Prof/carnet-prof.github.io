@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { History, Loader } from 'lucide-react';
-import { useVault, PRIVATE_FILE } from '../store/vault';
-import { isConfigured, useSync } from '../store/sync';
+import { useVault } from '../store/vault';
+import { remotes, useHasRemote, useSync } from '../store/sync';
 import { toast } from '../store/ui';
-import { getFileAt, listVersions, type FileVersion } from '../lib/github';
+import type { FileVersion } from '../lib/remote';
 import { isEnvelope, type Envelope } from '../lib/crypto';
 import { summarizePrivate, type PrivateDoc } from '../lib/privateData';
 import { plural } from '../lib/util';
@@ -19,7 +19,7 @@ const when = (iso: string) =>
  * On les déchiffre ici, sur l'appareil, pour remettre ce qui a disparu (groupes, résultats).
  */
 export function VaultHistoryButton() {
-  const configured = useSync((s) => isConfigured(s.config));
+  const configured = useHasRemote();
   const [open, setOpen] = useState(false);
   if (!configured) return null;
   return (
@@ -41,15 +41,18 @@ function VaultHistoryModal({ onClose }: { onClose: () => void }) {
 
   const load = async (password?: string) => {
     setError('');
-    const cfg = { ...useSync.getState().config, path: PRIVATE_FILE };
+    // Le dépôt GitHub s'il est réglé (une copie à chaque synchro), sinon le compte (une copie au plus toutes les 6 h).
+    const list0 = remotes();
+    const store = list0.find((r) => r.kind === 'github') ?? list0[0];
+    if (!store) return;
     try {
-      const list: Row[] = rows ?? (await listVersions(cfg, 60));
+      const list: Row[] = rows ?? (await store.versions('coffre', 60));
       const out: Row[] = [];
       for (let i = 0; i < list.length; i++) {
         setProgress(`Lecture des versions… ${i + 1} / ${list.length}`);
         const r = { ...list[i] };
         if (r.env === undefined) {
-          const raw = await getFileAt(cfg, r.sha);
+          const raw = await store.versionAt('coffre', r.id);
           let env: Envelope | null = null;
           try {
             const parsed = raw ? JSON.parse(raw) : null;
@@ -99,7 +102,7 @@ function VaultHistoryModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Retrouver une ancienne version" onClose={onClose}>
       <p className="muted small">
-        À chaque synchronisation, une copie chiffrée des données des élèves est gardée en ligne. Choisissez une version d'avant la perte : ce qui a disparu depuis (groupes, résultats) est remis, et ce que vous avez fait ensuite est gardé.
+        Des copies chiffrées des données des élèves sont gardées en ligne au fil des synchronisations. Choisissez une version d'avant la perte : ce qui a disparu depuis (groupes, résultats) est remis, et ce que vous avez fait ensuite est gardé.
       </p>
       <p className="small">
         Aujourd'hui : <strong>{plural(current.grouped, 'fiche')}</strong> avec des groupes · {plural(current.saved, 'groupe enregistré', 'groupes enregistrés')} · {plural(current.tournaments, 'tournoi')} · {plural(current.investment, 'classe')} avec des notes d’investissement · {plural(current.notes, 'note sur un élève', 'notes sur les élèves')} · {plural(current.filled, 'fiche remplie', 'fiches remplies')}
@@ -137,7 +140,7 @@ function VaultHistoryModal({ onClose }: { onClose: () => void }) {
       {rows && (
         <ul className="reuse-list">
           {rows.map((r) => (
-            <li key={r.sha}>
+            <li key={r.id}>
               <div className="grow">
                 <strong>{when(r.date)}</strong>
                 <span className="muted small">

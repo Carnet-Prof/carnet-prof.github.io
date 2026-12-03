@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { CopyPlus, Download, ExternalLink, FolderOpen, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { CopyPlus, Download, ExternalLink, FolderOpen, LogOut, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { Activity, AppData, CourtId, Field as FieldT, SchoolYear, Venue } from '../types';
 import { Button, Card, Field, IconButton, NumberInput, PageHeader, Section, Select, TagInput, Tabs, TextInput } from '../components/ui';
 import { DateField } from '../components/forms';
@@ -8,6 +8,8 @@ import { DuplicateYearModal, HolidaysEditor, NewYearModal } from '../components/
 import { listBackups, readBackup, useData } from '../store/data';
 import { useCurrentYear, useSettings, useYears } from '../store/selectors';
 import { EMPTY_CONFIG, isConfigured, useSync } from '../store/sync';
+import { accessToken, useAccount } from '../store/account';
+import { useVault } from '../store/vault';
 import { loadSample } from '../store/sample';
 import { normalizeData, serialize } from '../store/model';
 import { mergeData } from '../lib/merge';
@@ -24,9 +26,9 @@ const TAB_KEY = 'carnet-eps:settings-tab';
 
 export function SettingsPage() {
   const location = useLocation();
-  // Un lien vers « #sync » ouvre directement l'onglet Sauvegarde ; sinon on revient au dernier onglet ouvert.
+  // Un lien vers « #sync » ou « #compte » ouvre directement l'onglet Sauvegarde ; sinon on revient au dernier onglet ouvert.
   const [tab, setTabState] = useState<SettingsTab>(() => {
-    if (location.hash === '#sync') return 'sauvegarde';
+    if (location.hash === '#sync' || location.hash === '#compte') return 'sauvegarde';
     try {
       return (localStorage.getItem(TAB_KEY) as SettingsTab) || 'profil';
     } catch {
@@ -42,7 +44,7 @@ export function SettingsPage() {
     }
   };
   useEffect(() => {
-    if (location.hash === '#sync') setTabState('sauvegarde');
+    if (location.hash === '#sync' || location.hash === '#compte') setTabState('sauvegarde');
   }, [location.hash]);
 
   return (
@@ -58,7 +60,7 @@ export function SettingsPage() {
             { id: 'lieux', label: 'Lieux' },
             { id: 'activites', label: 'Activités' },
             { id: 'ia', label: 'Assistant IA' },
-            { id: 'sauvegarde', label: 'Sauvegarde' },
+            { id: 'sauvegarde', label: 'Compte et sauvegarde' },
           ]}
         />
       </div>
@@ -88,6 +90,7 @@ export function SettingsPage() {
       {tab === 'ia' && <AiSection />}
       {tab === 'sauvegarde' && (
         <>
+          <AccountSection />
           <SyncSection />
           <VaultSettings />
           <DataSection />
@@ -575,6 +578,97 @@ function DataSection() {
   );
 }
 
+// ── Compte ──────────────────────────────────────────────────────────────────
+
+function AccountSection() {
+  const user = useAccount((s) => s.user);
+  const { status, error, lastSync, syncNow } = useSync();
+  const [expired, setExpired] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    // Hors ligne, la session ne peut pas être rafraîchie : ce n'est pas une session expirée.
+    void accessToken().then((t) => setExpired(!t && navigator.onLine));
+  }, [status]);
+  if (!user) return null;
+
+  const reconnect = async () => {
+    setBusy(true);
+    setMsg('');
+    const r = await useAccount.getState().signIn(user.email, password);
+    setBusy(false);
+    if (!r.ok) return setMsg(r.error);
+    if (r.user.id !== user.id) return setMsg("Ce n'est pas le même compte.");
+    setPassword('');
+    setExpired(false);
+    void syncNow();
+  };
+
+  const signOut = async () => {
+    const synced = await syncNow();
+    // Coffre fermé : ce qui a été saisi sur cet appareil depuis la dernière ouverture n'a pas pu partir.
+    const vaultLocked = useVault.getState().status === 'locked';
+    const ok = await confirmDialog({
+      title: 'Se déconnecter de cet appareil ?',
+      message: !synced
+        ? "⚠️ La dernière synchronisation n'a pas réussi : des modifications récentes faites sur cet appareil pourraient être perdues. Se déconnecter quand même ?"
+        : vaultLocked
+          ? "⚠️ Le coffre des élèves est verrouillé sur cet appareil : ouvrez-le d'abord (une fiche ou la liste des élèves) pour envoyer ce qui y a été saisi. Se déconnecter quand même ?"
+          : 'Votre carnet et vos élèves restent dans votre compte. Ils sont effacés de cet appareil, et reviennent quand vous vous reconnectez (le mot de passe du coffre des élèves sera redemandé).',
+      confirmLabel: 'Se déconnecter',
+      danger: !synced || vaultLocked,
+    });
+    if (ok) await useAccount.getState().signOut();
+  };
+
+  return (
+    <Section title="Compte">
+      <div id="compte" />
+      <Card className="stack">
+        <p>
+          Connecté avec <strong>{user.email}</strong>. Votre carnet est enregistré dans votre compte et arrive sur tous les appareils où vous vous connectez. Les données des élèves y sont gardées chiffrées avec le mot de passe du coffre.
+        </p>
+        {expired && (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void reconnect();
+            }}
+          >
+            <p className="error-text small">Session expirée : retapez votre mot de passe pour reprendre la sauvegarde.</p>
+            <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+              <TextInput type="password" value={password} onChange={setPassword} autoComplete="current-password" placeholder="Mot de passe du compte" />
+              <Button type="submit" variant="primary" disabled={busy || !password}>
+                Se reconnecter
+              </Button>
+            </div>
+            {msg && <p className="error-text small">{msg}</p>}
+          </form>
+        )}
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Button icon={<RefreshCw size={16} className={status === 'syncing' ? 'spin' : undefined} />} onClick={() => void syncNow()} disabled={status === 'syncing'}>
+            Synchroniser maintenant
+          </Button>
+          <Button variant="ghost" icon={<LogOut size={16} />} onClick={() => void signOut()}>
+            Se déconnecter de cet appareil
+          </Button>
+        </div>
+        <p className={status === 'error' ? 'error-text small' : 'muted small'}>
+          {status === 'error'
+            ? `❌ ${error}`
+            : status === 'syncing'
+              ? 'Synchronisation en cours…'
+              : lastSync
+                ? `✅ Dernière synchronisation à ${new Date(lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+                : 'Pas encore synchronisé depuis l’ouverture.'}
+        </p>
+      </Card>
+    </Section>
+  );
+}
+
 // ── Synchronisation GitHub ─────────────────────────────────────────────────
 
 function SyncSection() {
@@ -586,7 +680,7 @@ function SyncSection() {
   const patch = (p: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...p }));
 
   return (
-    <Section title="Synchronisation GitHub (PC ↔ téléphone)">
+    <Section title="Synchronisation GitHub (facultatif, en plus du compte)">
       <div id="sync" />
       <Card className="stack-lg">
         <p className="muted">

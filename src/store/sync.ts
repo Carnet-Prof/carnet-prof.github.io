@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import type { AppData } from '../types';
-import { GithubError, getFile, putFile, type GithubConfig } from '../lib/github';
+import type { GithubConfig } from '../lib/github';
+import { githubStore, type RemoteStore } from '../lib/remote';
+import { accountRemote, useAccount } from './account';
 import { mergeData, sameData } from '../lib/merge';
 import { normalizeData, serialize } from './model';
 import { useData } from './data';
@@ -29,6 +31,22 @@ function readConfig(): GithubConfig {
 
 export const isConfigured = (c: GithubConfig) => !!(c.owner && c.repo && c.path && c.branch && c.token);
 
+/** Lieux de synchronisation de cet appareil : le compte, puis le dépôt GitHub s'il est réglé (en plus). */
+export function remotes(cfg: GithubConfig = useSync.getState().config): RemoteStore[] {
+  const out: RemoteStore[] = [];
+  const account = accountRemote();
+  if (account) out.push(account);
+  if (isConfigured(cfg)) out.push(githubStore(cfg));
+  return out;
+}
+
+/** Y a-t-il une sauvegarde en ligne sur cet appareil (compte ou GitHub) ? */
+export const useHasRemote = () => {
+  const user = useAccount((s) => s.user);
+  const github = useSync((s) => isConfigured(s.config));
+  return !!user || github;
+};
+
 type Status = 'idle' | 'syncing' | 'ok' | 'error';
 
 interface SyncState {
@@ -41,6 +59,8 @@ interface SyncState {
 }
 
 let running: Promise<boolean> | null = null;
+/** Demande arrivée pendant une synchro : une seconde passe suit (avec les lieux recalculés). */
+let again: Promise<boolean> | null = null;
 
 export const useSync = create<SyncState>((set, get) => ({
   config: readConfig(),
@@ -58,18 +78,37 @@ export const useSync = create<SyncState>((set, get) => ({
   },
 
   syncNow() {
-    // Évite deux synchronisations simultanées.
-    if (running) return running;
-    const cfg = get().config;
-    if (!isConfigured(cfg)) return Promise.resolve(false);
+    // Évite deux synchronisations simultanées : une demande pendant une synchro en relance une à la fin, et c'est
+    // celle-là qu'on attend (la modification ou le compte arrivés entre-temps en font partie).
+    if (running) {
+      again ??= running.catch(() => false).then(() => {
+        again = null;
+        return get().syncNow();
+      });
+      return again;
+    }
+    const list = remotes(get().config);
+    if (!list.length) return Promise.resolve(false);
     set({ status: 'syncing', error: null });
     running = (async () => {
       try {
         // Onglet resté sur une ancienne version : il effacerait ce qu'il ne connaît pas. On attend le rechargement.
         if (await checkForUpdate(true)) throw new Error("Nouvelle version de l'application en ligne : rechargez la page pour synchroniser.");
-        await runSync(cfg);
-        // Coffre des élèves : fichier chiffré à part, après le carnet.
-        await syncVault(cfg);
+        // Le compte d'abord, puis GitHub : chacun fusionne avec ce qu'a déjà l'appareil.
+        const errors: string[] = [];
+        for (const store of list) {
+          try {
+            await runSync(store);
+            // Coffre des élèves : fichier chiffré à part, après le carnet.
+            await syncVault(store);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            errors.push(list.length > 1 ? `${store.kind === 'account' ? 'Compte' : 'GitHub'} : ${message}` : message);
+          }
+        }
+        if (errors.length) throw new Error(errors.join(' · '));
+        // Tous les lieux ont répondu : on sait s'il existe un coffre en ligne (sinon on peut en créer un).
+        if (useVault.getState().status !== 'loading') useVault.setState({ checked: true });
         set({ status: 'ok', lastSync: Date.now(), error: null });
         return true;
       } catch (err) {
@@ -85,9 +124,9 @@ export const useSync = create<SyncState>((set, get) => ({
 }));
 
 /** Tire, fusionne, pousse. Réessaie si quelqu'un a écrit entre-temps. */
-async function runSync(cfg: GithubConfig): Promise<void> {
+export async function runSync(store: RemoteStore): Promise<void> {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const remote = await getFile(cfg);
+    const remote = await store.get('carnet');
     const local: AppData = useData.getState().data;
 
     let remoteData: AppData | null = null;
@@ -105,10 +144,10 @@ async function runSync(cfg: GithubConfig): Promise<void> {
     if (remoteData && sameData(merged, remoteData)) return; // rien à envoyer
 
     try {
-      await putFile(cfg, serialize(merged), remote.sha, 'Mise à jour du carnet EPS');
+      await store.put('carnet', serialize(merged), remote.sha);
       return;
     } catch (err) {
-      if (err instanceof GithubError && (err.status === 409 || err.status === 422) && attempt < 3) continue;
+      if (store.isConflict(err) && attempt < 3) continue;
       throw err;
     }
   }
@@ -122,7 +161,7 @@ function scheduleAutoSync(delay: number) {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     const s = useSync.getState();
-    if (isConfigured(s.config) && navigator.onLine) void s.syncNow();
+    if (remotes(s.config).length && navigator.onLine) void s.syncNow();
   }, delay);
 }
 

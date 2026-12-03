@@ -1,0 +1,145 @@
+-- Carnet EPS : comptes des enseignants (projet Supabase partagé avec Road2Fit, ses comptes servent aussi ici).
+-- Accès réservé aux membres (table carnet_members) : on le devient en s'inscrivant avec le code d'invitation de Carnet EPS
+-- (métadonnée app = 'carnet-eps'), ou en donnant ce code une fois connecté (carnet_join).
+-- Le code lui-même n'est PAS dans ce fichier (dépôt public) : il est dans carnet_config, illisible depuis l'application.
+-- Le déclencheur d'inscription check_invite (Road2Fit) est complété à part, avec les deux codes, hors du dépôt.
+
+-- 1) Réglages privés (code d'invitation) ----------------------------------------------------------------
+create table if not exists public.carnet_config (key text primary key, value text not null);
+alter table public.carnet_config enable row level security; -- aucune règle : personne ne le lit depuis l'application
+revoke all on public.carnet_config from anon, authenticated;
+
+create or replace function public.carnet_code_ok(p_code text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(p_code, '') <> '' and exists (select 1 from carnet_config where key = 'invite' and value <> '' and value = p_code);
+$$;
+revoke all on function public.carnet_code_ok(text) from public, anon, authenticated;
+
+-- 2) Membres ---------------------------------------------------------------------------------------------
+create table if not exists public.carnet_members (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.carnet_members enable row level security;
+revoke all on public.carnet_members from anon, authenticated;
+grant select on public.carnet_members to authenticated;
+drop policy if exists carnet_members_select_own on public.carnet_members;
+create policy carnet_members_select_own on public.carnet_members for select to authenticated using (user_id = auth.uid());
+
+create or replace function public.carnet_is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from carnet_members where user_id = auth.uid());
+$$;
+revoke all on function public.carnet_is_member() from public, anon;
+grant execute on function public.carnet_is_member() to authenticated;
+
+-- Compte déjà existant (ex. Road2Fit) : il devient membre en donnant le code.
+create or replace function public.carnet_join(p_code text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not carnet_code_ok(p_code) then
+    perform pg_sleep(1); -- ralentit les essais au hasard
+    return false;
+  end if;
+  insert into carnet_members (user_id) values (auth.uid()) on conflict do nothing;
+  return true;
+end $$;
+revoke all on function public.carnet_join(text) from public, anon;
+grant execute on function public.carnet_join(text) to authenticated;
+
+-- Inscription avec le code de Carnet EPS : membre tout de suite (le code a déjà été vérifié par check_invite).
+create or replace function public.carnet_member_after_signup() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(new.raw_user_meta_data ->> 'app', '') = 'carnet-eps' and carnet_code_ok(new.raw_user_meta_data ->> 'invite') then
+    insert into carnet_members (user_id) values (new.id) on conflict do nothing;
+  end if;
+  return new;
+end $$;
+revoke all on function public.carnet_member_after_signup() from public, anon, authenticated;
+drop trigger if exists carnet_member_after_signup on auth.users;
+create trigger carnet_member_after_signup after insert on auth.users for each row execute function public.carnet_member_after_signup();
+
+-- 3) Fichiers de chaque compte : « carnet » (JSON du carnet, compressé) et « coffre » (élèves, chiffré sur l'appareil) ----
+create table if not exists public.carnet_files (
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  name       text not null check (name in ('carnet', 'coffre')),
+  content    text not null,
+  version    integer not null default 1,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, name),
+  constraint carnet_files_taille check (octet_length(content) < 15000000)
+);
+alter table public.carnet_files enable row level security;
+revoke all on public.carnet_files from anon, authenticated;
+grant select on public.carnet_files to authenticated;
+drop policy if exists carnet_files_select_own on public.carnet_files;
+create policy carnet_files_select_own on public.carnet_files for select to authenticated using (user_id = auth.uid() and public.carnet_is_member());
+
+-- Anciennes versions (au plus une toutes les 6 h, 20 par fichier) : pour retrouver ce qui aurait disparu.
+create table if not exists public.carnet_files_history (
+  id       bigserial primary key,
+  user_id  uuid not null references auth.users (id) on delete cascade,
+  name     text not null,
+  content  text not null,
+  version  integer not null,
+  saved_at timestamptz not null
+);
+create index if not exists carnet_files_history_user on public.carnet_files_history (user_id, name, id desc);
+alter table public.carnet_files_history enable row level security;
+revoke all on public.carnet_files_history from anon, authenticated;
+revoke all on sequence public.carnet_files_history_id_seq from anon, authenticated;
+grant select on public.carnet_files_history to authenticated;
+drop policy if exists carnet_files_history_select_own on public.carnet_files_history;
+create policy carnet_files_history_select_own on public.carnet_files_history for select to authenticated using (user_id = auth.uid() and public.carnet_is_member());
+
+-- Écriture : seulement par cette fonction, si la version lue est toujours la dernière (sinon « conflit » : l'appli relit et refusionne).
+create or replace function public.carnet_put(p_name text, p_content text, p_version integer) returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  cur carnet_files%rowtype;
+  last_saved timestamptz;
+begin
+  if uid is null or not carnet_is_member() then raise exception 'carnet: acces refuse' using errcode = '42501'; end if;
+  if p_name not in ('carnet', 'coffre') then raise exception 'carnet: fichier inconnu' using errcode = '22023'; end if;
+  select * into cur from carnet_files where user_id = uid and name = p_name for update;
+  if not found then
+    if p_version is not null then raise exception 'carnet: conflit' using errcode = '40001'; end if;
+    insert into carnet_files (user_id, name, content, version) values (uid, p_name, p_content, 1) on conflict do nothing;
+    if not found then raise exception 'carnet: conflit' using errcode = '40001'; end if;
+    return 1;
+  end if;
+  if p_version is distinct from cur.version then raise exception 'carnet: conflit' using errcode = '40001'; end if;
+  select max(saved_at) into last_saved from carnet_files_history where user_id = uid and name = p_name;
+  if last_saved is null or cur.updated_at > last_saved + interval '6 hours' then
+    insert into carnet_files_history (user_id, name, content, version, saved_at) values (uid, p_name, cur.content, cur.version, cur.updated_at);
+    delete from carnet_files_history where id in (
+      select id from carnet_files_history where user_id = uid and name = p_name order by id desc offset 20);
+  end if;
+  update carnet_files set content = p_content, version = cur.version + 1, updated_at = now() where user_id = uid and name = p_name;
+  return cur.version + 1;
+end $$;
+revoke all on function public.carnet_put(text, text, integer) from public, anon;
+grant execute on function public.carnet_put(text, text, integer) to authenticated;
+
+-- 4) Suivi des appels à Claude (pas de limite : choix de Gabin ; seulement compter) -------------------------
+create table if not exists public.carnet_ai_usage (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day     date not null default current_date,
+  calls   integer not null default 0,
+  primary key (user_id, day)
+);
+alter table public.carnet_ai_usage enable row level security;
+revoke all on public.carnet_ai_usage from anon, authenticated;
+grant select on public.carnet_ai_usage to authenticated;
+drop policy if exists carnet_ai_usage_select_own on public.carnet_ai_usage;
+create policy carnet_ai_usage_select_own on public.carnet_ai_usage for select to authenticated using (user_id = auth.uid());
+
+create or replace function public.carnet_ai_log() returns void
+language sql security definer set search_path = public as $$
+  insert into carnet_ai_usage (user_id, calls) values (auth.uid(), 1)
+  on conflict (user_id, day) do update set calls = carnet_ai_usage.calls + 1;
+$$;
+revoke all on function public.carnet_ai_log() from public, anon;
+grant execute on function public.carnet_ai_log() to authenticated;

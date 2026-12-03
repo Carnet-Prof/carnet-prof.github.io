@@ -5,7 +5,7 @@ import { useCurrentYear, useYearLessons, useYears } from '../store/selectors';
 import { currentLesson } from '../pages/Today';
 import { todayISO } from '../lib/dates';
 import { useUi } from '../store/ui';
-import { isConfigured, useSync } from '../store/sync';
+import { useHasRemote, useSync } from '../store/sync';
 import { Select } from './ui';
 import { cls } from '../lib/util';
 
@@ -21,12 +21,12 @@ const NAV = [
 ];
 
 function SyncButton() {
-  const { config, status, error, syncNow } = useSync();
+  const { status, error, syncNow } = useSync();
   const navigate = useNavigate();
-  const configured = isConfigured(config);
+  const configured = useHasRemote();
   const Icon = !configured ? Cloud : status === 'syncing' ? CloudUpload : status === 'error' ? CloudAlert : CloudCheck;
   const label = !configured
-    ? 'Synchronisation GitHub non configurée'
+    ? 'Pas de sauvegarde en ligne'
     : status === 'syncing'
       ? 'Synchronisation…'
       : status === 'error'
@@ -38,7 +38,7 @@ function SyncButton() {
       className={cls('icon-btn', status === 'error' && 'sync-error', status === 'syncing' && 'sync-busy')}
       title={label}
       aria-label={label}
-      onClick={() => (configured ? void syncNow() : navigate('/settings#sync'))}
+      onClick={() => (configured ? void syncNow() : navigate('/settings#compte'))}
     >
       <Icon size={21} color={status === 'error' ? 'var(--danger)' : configured && status !== 'syncing' ? 'var(--primary)' : undefined} />
     </button>

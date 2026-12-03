@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { CloudDownload, Loader, Lock, ShieldCheck } from 'lucide-react';
 import { useVault } from '../store/vault';
-import { isConfigured, useSync } from '../store/sync';
+import { useHasRemote, useSync } from '../store/sync';
 import { Button, Card, Field } from './ui';
 
 /**
@@ -15,7 +15,7 @@ export function VaultGate({ children }: { children: ReactNode }) {
   const conflict = useVault((s) => s.conflict);
   const syncing = useSync((s) => s.status === 'syncing');
   const syncError = useSync((s) => s.error);
-  const configured = useSync((s) => isConfigured(s.config));
+  const configured = useHasRemote();
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [error, setError] = useState('');

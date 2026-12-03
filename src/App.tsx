@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { UiHosts } from './components/ui';
 import { useData } from './store/data';
+import { useAccount } from './store/account';
+import { AuthScreen } from './components/AuthScreen';
 import { DashboardPage } from './pages/Dashboard';
 import { PlanningPage } from './pages/Planning';
 import { ClassesPage } from './pages/Classes';
@@ -22,7 +24,17 @@ import { EvalFillPage } from './pages/EvalFill';
 
 export function App() {
   const loaded = useData((s) => s.loaded);
+  const user = useAccount((s) => s.user);
+  const offline = useAccount((s) => s.offline);
   if (!loaded) return <div className="splash">Chargement…</div>;
+  // Pas de compte relié à cet appareil : connexion ou inscription d'abord.
+  if (!user && !offline)
+    return (
+      <>
+        <AuthScreen />
+        <UiHosts />
+      </>
+    );
 
   return (
     <>

@@ -1,5 +1,7 @@
-// Appels à l'API Claude, directement depuis le navigateur, avec la clé de l'enseignant.
-// La clé reste sur l'appareil (localStorage) : elle n'entre jamais dans les données synchronisées.
+// Appels à l'API Claude. Par défaut, par le compte Carnet EPS : la fonction carnet-ai (Supabase) ajoute la clé du projet,
+// que l'application ne voit jamais. Si une clé personnelle est réglée sur l'appareil, appel direct depuis le navigateur
+// (la clé reste dans localStorage, jamais dans les données synchronisées).
+import { AI_URL, SUPABASE_KEY, accessToken, useAccount } from '../store/account';
 
 const KEY = 'carnet-eps:ia';
 
@@ -38,7 +40,47 @@ export function setAiConfig(c: AiConfig) {
   }
 }
 
-export const aiReady = () => !!getAiConfig().apiKey.trim();
+export const aiReady = () => !!getAiConfig().apiKey.trim() || !!useAccount.getState().user;
+
+/** Client du SDK : clé personnelle (direct) ou compte (relais carnet-ai, jeton de session). */
+async function makeClient() {
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
+  const own = getAiConfig().apiKey.trim();
+  if (own) return { Anthropic, own: true, client: new Anthropic({ apiKey: own, dangerouslyAllowBrowser: true }) };
+  if (!useAccount.getState().user) throw new AiError('Connectez-vous à votre compte Carnet EPS pour utiliser Claude.');
+  const token = await accessToken();
+  if (!token) throw new AiError('Session expirée : reconnectez-vous dans Réglages, « Compte ».');
+  return {
+    Anthropic,
+    own: false,
+    client: new Anthropic({ apiKey: null, authToken: token, baseURL: AI_URL, dangerouslyAllowBrowser: true, defaultHeaders: { apikey: SUPABASE_KEY }, maxRetries: 1 }),
+  };
+}
+
+type Sdk = Awaited<ReturnType<typeof makeClient>>;
+
+/** Erreurs du SDK traduites pour l'enseignant (clé personnelle ou compte). */
+function explain(e: unknown, { Anthropic, own }: Sdk, what = ''): never {
+  if (e instanceof AiError) throw e;
+  if (e instanceof Anthropic.AuthenticationError) {
+    if (own) throw new AiError("Clé d'API refusée : vérifiez-la dans Réglages.");
+    if (/session/.test(e.message)) throw new AiError('Session expirée : reconnectez-vous dans Réglages, « Compte ».');
+    throw new AiError("Le service Claude de Carnet EPS est indisponible pour le moment. Prévenez la personne qui vous a invité.");
+  }
+  if (e instanceof Anthropic.PermissionDeniedError) {
+    if (!own && /not_member/.test(e.message)) throw new AiError("Ce compte n'a pas encore accès à Carnet EPS : Réglages, « Compte », donnez le code d'invitation.");
+    throw new AiError("Cette clé n'a pas accès à ce modèle.");
+  }
+  if (e instanceof Anthropic.RateLimitError) throw new AiError("Trop de demandes d'un coup : réessayez dans une minute.");
+  if (e instanceof Anthropic.BadRequestError) {
+    if (/credit/i.test(e.message)) throw new AiError(own ? 'Crédit épuisé : rechargez-le sur la console Anthropic.' : 'Crédit Claude épuisé : prévenez la personne qui vous a invité.');
+    throw new AiError(`Demande refusée par l'API : ${e.message}`);
+  }
+  if (e instanceof Anthropic.APIConnectionError) throw new AiError("Pas de connexion à l'API : vérifiez internet.");
+  if (e instanceof Anthropic.APIError) throw new AiError(`Erreur de l'API${what} (${e.status ?? 'inconnue'}). Réessayez.`);
+  if (e instanceof SyntaxError) throw new AiError('Réponse illisible de Claude. Réessayez.');
+  throw e;
+}
 
 /** Une erreur à montrer telle quelle à l'enseignant. */
 export class AiError extends Error {}
@@ -74,9 +116,8 @@ function userContent(user: string, attachments: Attachment[] = []) {
 /** Demande à Claude une réponse JSON conforme au schéma. */
 export async function callClaude<T>({ task, system, user, schema, attachments }: CallOptions): Promise<T> {
   const config = getAiConfig();
-  if (!config.apiKey.trim()) throw new AiError('Aucune clé d\'API : ajoutez-la dans Réglages, « Assistant IA ».');
-  const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const client = new Anthropic({ apiKey: config.apiKey.trim(), dangerouslyAllowBrowser: true });
+  const sdk = await makeClient();
+  const { client } = sdk;
   const model = config.models[task];
   const params = {
     model,
@@ -86,10 +127,11 @@ export async function callClaude<T>({ task, system, user, schema, attachments }:
     output_config: { effort: 'medium' as const, format: { type: 'json_schema' as const, schema } },
   };
   try {
-    // Sonnet et Opus : si un filtre de sécurité refuse à tort, l'API réessaie seule sur un autre modèle.
+    // En flux (stream) : une longue réponse ne coupe pas la connexion en route. Sonnet et Opus : si un filtre de sécurité
+    // refuse à tort, l'API réessaie seule sur un autre modèle.
     const msg = model.includes('haiku')
-      ? await client.messages.create(params)
-      : await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as never);
+      ? await client.messages.stream(params).finalMessage()
+      : await client.beta.messages.stream({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as never).finalMessage();
     const res = msg as unknown as { stop_reason: string | null; content: Array<{ type: string; text?: string }> };
     if (res.stop_reason === 'refusal') throw new AiError('Claude a refusé cette demande. Reformulez-la.');
     if (res.stop_reason === 'max_tokens') throw new AiError('La réponse est trop longue. Essayez une demande plus courte.');
@@ -97,18 +139,7 @@ export async function callClaude<T>({ task, system, user, schema, attachments }:
     if (!text) throw new AiError('Réponse vide de Claude. Réessayez.');
     return JSON.parse(text) as T;
   } catch (e) {
-    if (e instanceof AiError) throw e;
-    if (e instanceof Anthropic.AuthenticationError) throw new AiError('Clé d\'API refusée : vérifiez-la dans Réglages.');
-    if (e instanceof Anthropic.PermissionDeniedError) throw new AiError('Cette clé n\'a pas accès à ce modèle.');
-    if (e instanceof Anthropic.RateLimitError) throw new AiError('Trop de demandes d\'un coup : réessayez dans une minute.');
-    if (e instanceof Anthropic.BadRequestError) {
-      if (/credit/i.test(e.message)) throw new AiError('Crédit épuisé : rechargez-le sur la console Anthropic.');
-      throw new AiError(`Demande refusée par l'API : ${e.message}`);
-    }
-    if (e instanceof Anthropic.APIConnectionError) throw new AiError('Pas de connexion à l\'API : vérifiez internet.');
-    if (e instanceof Anthropic.APIError) throw new AiError(`Erreur de l'API (${e.status ?? 'inconnue'}). Réessayez.`);
-    if (e instanceof SyntaxError) throw new AiError('Réponse illisible de Claude. Réessayez.');
-    throw e;
+    explain(e, sdk);
   }
 }
 
@@ -118,21 +149,22 @@ export async function callClaude<T>({ task, system, user, schema, attachments }:
  */
 export async function callClaudeResearch({ system, user }: { system: string; user: string }): Promise<string> {
   const config = getAiConfig();
-  if (!config.apiKey.trim()) throw new AiError('Aucune clé d\'API : ajoutez-la dans Réglages, « Assistant IA ».');
-  const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const client = new Anthropic({ apiKey: config.apiKey.trim(), dangerouslyAllowBrowser: true });
+  const sdk = await makeClient();
+  const { client } = sdk;
   const model = config.models.fiche.includes('haiku') ? 'claude-sonnet-5-5' : config.models.fiche;
   const messages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [{ role: 'user', content: user }];
   try {
     // La recherche se fait côté serveur ; une longue recherche peut s'arrêter en « pause_turn » : on la relance telle quelle.
     for (let i = 0; i < 4; i++) {
-      const res = (await client.messages.create({
-        model,
-        max_tokens: 16000,
-        system,
-        messages: messages as never,
-        tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 6 } as never],
-      })) as unknown as { stop_reason: string | null; content: Array<{ type: string; text?: string }> };
+      const res = (await client.messages
+        .stream({
+          model,
+          max_tokens: 16000,
+          system,
+          messages: messages as never,
+          tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 6 } as never],
+        })
+        .finalMessage()) as unknown as { stop_reason: string | null; content: Array<{ type: string; text?: string }> };
       if (res.stop_reason === 'pause_turn') {
         messages.push({ role: 'assistant', content: res.content });
         continue;
@@ -144,10 +176,6 @@ export async function callClaudeResearch({ system, user }: { system: string; use
     }
     throw new AiError('La recherche du référentiel est trop longue. Collez le référentiel vous-même.');
   } catch (e) {
-    if (e instanceof AiError) throw e;
-    if (e instanceof Anthropic.AuthenticationError) throw new AiError('Clé d\'API refusée : vérifiez-la dans Réglages.');
-    if (e instanceof Anthropic.APIConnectionError) throw new AiError('Pas de connexion à l\'API : vérifiez internet.');
-    if (e instanceof Anthropic.APIError) throw new AiError(`Erreur de l'API pendant la recherche (${e.status ?? 'inconnue'}) : ${e.message}`);
-    throw e;
+    explain(e, sdk, ' pendant la recherche');
   }
 }
