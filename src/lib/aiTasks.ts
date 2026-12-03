@@ -10,7 +10,7 @@ import { knowledge } from './epsKnowledge';
 // Ce que l'on demande à Claude, et la conversion de ses réponses vers le modèle de l'application.
 // Les conversions sont pures et tolérantes : rien de ce que renvoie le modèle n'entre tel quel dans les données.
 
-const KINDS: BlockKind[] = ['warmup', 'situation', 'skill', 'game', 'evaluation', 'theory', 'cooldown', 'free'];
+export const KINDS: BlockKind[] = ['warmup', 'situation', 'skill', 'game', 'evaluation', 'theory', 'cooldown', 'free'];
 
 const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const nullable = (type: string) => ({ type: [type, 'null'] });
@@ -62,7 +62,7 @@ export const LESSON_SCHEMA = obj({
 });
 
 // Mise en forme du texte d'un bloc : la même pour la dictée et pour « Mettre en forme avec Claude ».
-const BLOCK_TEXT_FORMAT = `- text d'un échauffement ou d'un retour au calme : liste numérotée d'étapes avec leur durée, par exemple « 1. **Footing progressif** (5 min) ».
+export const BLOCK_TEXT_FORMAT = `- text d'un échauffement ou d'un retour au calme : liste numérotée d'étapes avec leur durée, par exemple « 1. **Footing progressif** (5 min) ».
 - text des autres blocs, en mini-Markdown, une section par ligne :
 **But :** …
 **Organisation :** … (groupes, espace, qui fait quoi)
@@ -817,4 +817,43 @@ export async function aiFormatBlockText(block: Pick<Block, 'kind' | 'title' | 'm
   const minutes = typeof r.minutes === 'number' && r.minutes > 0 && r.minutes <= 240 ? Math.round(r.minutes) : block.minutes;
   const materials = typeof r.materials === 'string' && r.materials.trim() ? r.materials.trim() : block.materials;
   return { text, title, minutes, materials };
+}
+
+// ── Modification d'un bloc demandée par l'enseignant ────────────────────────
+
+const EDIT_BLOCK_SYSTEM = `${STYLE}
+
+L'enseignant demande une modification d'un bloc de sa séance (un exercice, une situation, un match, un échauffement…), souvent en la dictant, avec des hésitations et des erreurs de reconnaissance vocale. Tu appliques sa demande et tu renvoies le bloc entier, mis à jour et mis en forme.
+- Applique exactement ce qui est demandé (changer une règle, ajouter une variante, simplifier, adapter à l'effectif, raccourcir, changer l'organisation…).
+- Garde tout le reste tel quel : les informations que la demande ne touche pas restent (chiffres, durées, règles, critères).
+- Ajuste ce qui en découle : groupes, rotations, durée, matériel et quantités d'après l'effectif.
+${BLOCK_TEXT_FORMAT}
+Champs de la réponse :
+- text : le texte complet du bloc, modifié et mis en forme.
+- title : titre court (6 mots au plus) ; garde le titre actuel s'il convient toujours.
+- minutes : durée du bloc en minutes après la modification.
+- materials : matériel du bloc, une ligne par objet, « - 12 plots (usage) » ; null si rien à préciser.
+- done : en une phrase courte, ce que tu as changé.`;
+
+/** Bloc + demande de l'enseignant (dictée ou écrite) → bloc modifié (texte, titre, durée, matériel). */
+export async function aiEditBlock(
+  block: Pick<Block, 'kind' | 'title' | 'minutes' | 'text' | 'materials'>,
+  instruction: string,
+  ctx: TeachingCtx,
+): Promise<FormattedBlock & { done: string }> {
+  const r = await callClaude<{ text: string; title: string; minutes: number | null; materials: string | null; done: string }>({
+    task: 'lesson',
+    system: EDIT_BLOCK_SYSTEM + knowledge(ctx.level, ctx.activity),
+    user: `Contexte :\n${JSON.stringify(describe(ctx))}\n\nBloc (${block.kind}) :\n<bloc>\nTitre : ${block.title}\nDurée : ${block.minutes} min\nMatériel actuel : ${block.materials.trim() || 'aucun'}\n${block.text || '(texte vide)'}\n</bloc>\n\nModification demandée par l'enseignant :\n<demande>${instruction.trim()}</demande>`,
+    schema: obj({ text: { type: 'string' }, title: { type: 'string' }, minutes: nullable('integer'), materials: nullable('string'), done: { type: 'string' } }),
+  });
+  const text = typeof r.text === 'string' ? r.text.trim() : '';
+  if (!text) throw new Error('Claude n’a rien renvoyé : réessayez.');
+  return {
+    text,
+    title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : block.title,
+    minutes: typeof r.minutes === 'number' && r.minutes > 0 && r.minutes <= 240 ? Math.round(r.minutes) : block.minutes,
+    materials: typeof r.materials === 'string' && r.materials.trim() ? r.materials.trim() : block.materials,
+    done: typeof r.done === 'string' ? r.done.trim() : '',
+  };
 }

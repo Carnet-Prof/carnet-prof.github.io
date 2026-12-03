@@ -792,3 +792,12 @@ code.formula { font-family: ui-monospace, Consolas, monospace; background: var(-
   .guide-progress li.current .guide-step-label { display: block; white-space: nowrap; }
   .guide-card { padding: 16px; }
 }
+
+/* ── Séquence depuis un document ─────────────────────────────────────────── */
+.seq-lessons { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow-y: auto; padding-right: 2px; }
+.seq-lesson { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.seq-details { font-size: 0.88rem; }
+.seq-details summary { cursor: pointer; color: var(--muted); }
+.seq-details > * + * { margin-top: 8px; }
+.seq-block { padding: 8px 10px; border-left: 3px solid var(--border); }
+.ai-edit { align-self: stretch; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); margin-top: 6px; }

@@ -6,14 +6,14 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, FileText, Image, Lock, Paperclip, Plus, RotateCcw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Lock, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import type { ID, Klass, Slot, Venue } from '../types';
 import type { Attachment } from '../lib/ai';
-import { MAX_TOTAL_BYTES, attachmentBytes, fileToAttachment } from '../lib/attachments';
 import { aiProgramme, aiTimetable, type ProgrammeProposal, type ProposedClass, type TimetableProposal } from '../lib/onboardingAi';
 import { Button, ColorSwatches, Field, IconButton, NumberInput, Select, TextInput } from '../components/ui';
 import { ActivitySelect, DateField, SlotsEditor } from '../components/forms';
-import { VoiceTextArea, type VoiceTextAreaHandle } from '../components/VoiceTextArea';
+import { type VoiceTextAreaHandle } from '../components/VoiceTextArea';
+import { AskCorrection, DocInput, Notes } from '../components/DocAsk';
 import { HolidaysEditor, createYearWithCalendar, defaultYearDates } from '../components/YearModals';
 import { StudentsSection } from '../components/StudentsSection';
 import { VaultGate } from '../components/VaultGate';
@@ -32,10 +32,10 @@ import { cls, uid } from '../lib/util';
 const STEPS = [
   { id: 'bienvenue', label: 'Bienvenue' },
   { id: 'annee', label: 'Année' },
-  { id: 'lieux', label: 'Lieux' },
   { id: 'classes', label: 'Classes' },
+  { id: 'cycles', label: 'Séquences' },
+  { id: 'lieux', label: 'Lieux' },
   { id: 'eleves', label: 'Élèves' },
-  { id: 'cycles', label: 'Cycles' },
   { id: 'fin', label: 'Terminé' },
 ] as const;
 type StepId = (typeof STEPS)[number]['id'];
@@ -193,7 +193,11 @@ function WelcomeStep({ onNext }: { onNext: () => void }) {
       title="Bienvenue dans votre carnet 👋"
       intro={
         <>
-          <p>En quelques minutes, ce guide prépare votre carnet pour l'année. À chaque étape, vous pouvez :</p>
+          <p>
+            En quelques minutes, ce guide prépare l'essentiel : <strong>vos classes</strong> (avec votre emploi du temps) et{' '}
+            <strong>votre planning, séquence par séquence</strong>. Ensuite, tout le reste de l'application est prêt à servir. À chaque étape,
+            vous pouvez :
+          </p>
           <ul>
             <li>
               <strong>envoyer un document</strong> (PDF ou photo de votre emploi du temps, de votre programmation) : Claude le lit et vous propose
@@ -339,12 +343,12 @@ function VenuesStep({ onBack, onNext }: { onBack: () => void; onNext: () => void
   };
   return (
     <StepCard
-      title="Où faites-vous cours ?"
+      title="Vos lieux de cours (facultatif)"
       intro={
         <p>
-          Indiquez vos installations. Le <strong>trajet</strong> (aller, à pied avec les élèves) et le <strong>vestiaire</strong> sont retirés du temps
-          de chaque séance : le carnet sait combien de minutes il vous reste vraiment. Vous pourrez aussi passer cette étape : les lieux lus dans
-          votre emploi du temps seront ajoutés tout seuls.
+          Les lieux lus dans votre emploi du temps sont déjà là. Si vous le souhaitez, indiquez le <strong>trajet</strong> (aller, à pied avec les
+          élèves) et le <strong>vestiaire</strong> : ils sont retirés du temps de chaque séance, pour savoir combien de minutes il vous reste
+          vraiment. Sinon, passez : cela se règle aussi plus tard dans les Réglages.
         </p>
       }
       actions={
@@ -385,138 +389,6 @@ function VenuesStep({ onBack, onNext }: { onBack: () => void; onNext: () => void
         </div>
       </div>
     </StepCard>
-  );
-}
-
-// ── Documents joints + explication dictée (commun aux classes et aux cycles) ──
-
-function DocInput({
-  docs,
-  setDocs,
-  text,
-  setText,
-  voiceRef,
-  placeholder,
-  what,
-}: {
-  docs: Attachment[];
-  setDocs: (d: Attachment[]) => void;
-  text: string;
-  setText: (t: string) => void;
-  voiceRef: React.Ref<VoiceTextAreaHandle>;
-  placeholder: string;
-  what: string;
-}) {
-  const [reading, setReading] = useState(false);
-  const [error, setError] = useState('');
-  const addFiles = async (files: File[]) => {
-    setError('');
-    setReading(true);
-    try {
-      const added: Attachment[] = [];
-      for (const f of files) added.push(await fileToAttachment(f));
-      const next = [...docs, ...added];
-      if (next.reduce((n, d) => n + attachmentBytes(d), 0) > MAX_TOTAL_BYTES) {
-        setError('Documents trop lourds (20 Mo au plus en tout) : joignez moins de pages, ou le PDF seul.');
-        return;
-      }
-      setDocs(next);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Document illisible.');
-    } finally {
-      setReading(false);
-    }
-  };
-  return (
-    <div className="guide-input">
-      <label className={cls('guide-drop', docs.length > 0 && 'has')}>
-        <Paperclip size={22} />
-        <span>
-          <strong>{reading ? 'Lecture…' : `Envoyer ${what}`}</strong>
-          <span className="muted small">PDF, capture d'écran ou photo (plusieurs pages possibles)</span>
-        </span>
-        <input
-          type="file"
-          accept="image/*,application/pdf,.pdf"
-          multiple
-          hidden
-          onChange={(e) => {
-            const files = [...(e.target.files ?? [])];
-            e.target.value = '';
-            void addFiles(files);
-          }}
-        />
-      </label>
-      {docs.length > 0 && (
-        <ul className="attach-list">
-          {docs.map((d, i) => (
-            <li key={`${d.name}-${i}`}>
-              {d.mediaType === 'application/pdf' ? <FileText size={15} /> : <Image size={15} />}
-              <span className="grow">{d.name}</span>
-              <span className="muted small">{Math.max(1, Math.round(attachmentBytes(d) / 1024))} Ko</span>
-              <IconButton label={`Retirer ${d.name}`} onClick={() => setDocs(docs.filter((_, j) => j !== i))}>
-                <X size={14} />
-              </IconButton>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && <p className="error-text small">{error}</p>}
-      <div className="guide-or">et / ou expliquez avec vos mots</div>
-      <VoiceTextArea ref={voiceRef} value={text} onChange={setText} placeholder={placeholder} minRows={3} />
-    </div>
-  );
-}
-
-function Notes({ notes }: { notes: string[] }) {
-  if (!notes.length) return null;
-  return (
-    <div className="guide-notes">
-      <strong>À vérifier :</strong>
-      <ul>
-        {notes.map((n, i) => (
-          <li key={i}>{n}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** « Ce n'est pas tout à fait ça » : correction dite ou écrite, renvoyée à Claude avec la proposition actuelle. */
-function AskCorrection({ busy, onSend }: { busy: boolean; onSend: (text: string) => Promise<boolean> }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const ref = useRef<VoiceTextAreaHandle>(null);
-  if (!open)
-    return (
-      <Button icon={<Wand2 size={16} />} onClick={() => setOpen(true)}>
-        Demander une correction à Claude
-      </Button>
-    );
-  return (
-    <div className="guide-correct">
-      <VoiceTextArea ref={ref} value={text} onChange={setText} placeholder="Ex. « La 4e B a aussi cours le jeudi de 10 h à 12 h, et la 3e A est au stade. »" />
-      <div className="row" style={{ gap: 8 }}>
-        <Button variant="ghost" onClick={() => setOpen(false)}>
-          Annuler
-        </Button>
-        <Button
-          variant="primary"
-          icon={<Sparkles size={16} />}
-          disabled={busy}
-          onClick={async () => {
-            const t = (await ref.current?.finish()) ?? text;
-            if (!t.trim()) return;
-            if (await onSend(t)) {
-              setText('');
-              setOpen(false);
-            }
-          }}
-        >
-          {busy ? 'Claude corrige…' : 'Envoyer la correction'}
-        </Button>
-      </div>
-    </div>
   );
 }
 
@@ -1117,7 +989,7 @@ function CyclesStep({ yearId, onBack, onNext }: { yearId: ID; onBack: () => void
 
   return (
     <StepCard
-      title="Votre programmation de l'année (facultatif)"
+      title="Votre planning, séquence par séquence"
       intro={
         <>
           {done > 0 && (
@@ -1127,7 +999,8 @@ function CyclesStep({ yearId, onBack, onNext }: { yearId: ID; onBack: () => void
           )}
           <p>
             Envoyez votre programmation (tableau des APSA par classe et par période) ou dites-la : « En 6e A, badminton jusqu'à la Toussaint, puis
-            gymnastique jusqu'à Noël… ». Claude crée les cycles, et chaque cycle ses séances, sur vos créneaux.
+            gymnastique jusqu'à Noël… ». Claude crée les séquences (les « cycles » du carnet), et chaque séquence ses séances, datées sur vos
+            créneaux. Pour remplir ensuite une séquence avec vos séances détaillées, ouvrez la classe et créez la séquence « Depuis un document ».
           </p>
           {existingCount > 0 && <p className="muted small">Déjà {existingCount} cycle{existingCount > 1 ? 's' : ''} dans vos classes.</p>}
         </>

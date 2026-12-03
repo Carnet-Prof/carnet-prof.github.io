@@ -8,6 +8,8 @@ import { copyCycle, createCycleWithLessons, regenerateDates } from '../store/act
 import { nextOccurrences, slotsForCycle } from '../lib/schedule';
 import { addDays, formatDM, todayISO } from '../lib/dates';
 import { toast } from '../store/ui';
+import { SequenceFromDoc, createSequence, sequenceCreatedToast } from './SequenceFromDoc';
+import type { SequenceProposal } from '../lib/sequenceAi';
 
 /** Date de départ conseillée pour le prochain cycle d'une classe. */
 export function suggestedStart(klass: Klass, yearStart: string, yearEnd: string): string {
@@ -33,7 +35,8 @@ export function NewCycleModal({
 }) {
   const year = useCurrentYear();
   const data = useData((s) => s.data);
-  const [tab, setTab] = useState<'new' | 'template'>('new');
+  const [tab, setTab] = useState<'new' | 'doc' | 'template'>('new');
+  const [proposal, setProposal] = useState<SequenceProposal | null>(null);
   const [activityId, setActivityId] = useState<ID | null>(null);
   const [title, setTitle] = useState('');
   const [count, setCount] = useState<number | null>(8);
@@ -47,11 +50,11 @@ export function NewCycleModal({
   );
   const template = templates.find((t) => t.id === templateId);
   const templateCount = template ? cycleLessons(data, template.id).length : 0;
-  const n = tab === 'new' ? count ?? 0 : templateCount;
+  const n = tab === 'new' ? count ?? 0 : tab === 'doc' ? proposal?.lessons.length || count || 0 : templateCount;
 
   const preview = useMemo(() => {
     if (!start || !n || !klass.slots.length) return null;
-    const slots = tab === 'new' ? slotsForCycle(klass.slots, slotIds) : klass.slots;
+    const slots = tab !== 'template' ? slotsForCycle(klass.slots, slotIds) : klass.slots;
     const occ = nextOccurrences(slots, start, year?.holidays ?? [], { count: n });
     return occ.length ? { first: occ[0].date, last: occ[occ.length - 1].date, found: occ.length } : null;
   }, [start, n, klass.slots, slotIds, tab, year?.holidays]);
@@ -67,6 +70,10 @@ export function NewCycleModal({
         slotIds,
       });
       toast('Cycle créé avec ses séances', { tone: 'success' });
+      onCreated(id);
+    } else if (tab === 'doc' && proposal) {
+      const id = createSequence(klass, proposal, start, slotIds, count ?? 8);
+      sequenceCreatedToast(proposal);
       onCreated(id);
     } else if (template) {
       const id = copyCycle(template.id, klass.id, start);
@@ -85,8 +92,8 @@ export function NewCycleModal({
           <Button variant="ghost" onClick={onClose}>
             Annuler
           </Button>
-          <Button variant="primary" onClick={create} disabled={(tab === 'template' && !template) || (tab === 'new' && !count)}>
-            Créer le cycle
+          <Button variant="primary" onClick={create} disabled={(tab === 'template' && !template) || (tab === 'new' && !count) || (tab === 'doc' && !proposal)}>
+            {tab === 'doc' ? 'Créer la séquence' : 'Créer le cycle'}
           </Button>
         </>
       }
@@ -96,10 +103,28 @@ export function NewCycleModal({
         onChange={setTab}
         tabs={[
           { id: 'new', label: 'Nouveau cycle' },
+          { id: 'doc', label: 'Depuis un document' },
           { id: 'template', label: `Depuis un modèle (${templates.length})` },
         ]}
       />
-      {tab === 'new' ? (
+      {tab === 'doc' ? (
+        <>
+          <SequenceFromDoc klass={klass} proposal={proposal} setProposal={setProposal} />
+          {proposal && (
+            <>
+              <Field label="Première séance à partir du">
+                <DateField value={start} onChange={setStart} />
+              </Field>
+              {klass.slots.length > 1 && (
+                <div className="field">
+                  <span className="field-label">Créneaux utilisés par cette séquence</span>
+                  <SlotPicker slots={klass.slots} value={slotIds} onChange={setSlotIds} />
+                </div>
+              )}
+            </>
+          )}
+        </>
+      ) : tab === 'new' ? (
         <>
           <Field label="Activité">
             <ActivitySelect

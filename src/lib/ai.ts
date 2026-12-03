@@ -100,32 +100,36 @@ interface CallOptions {
   attachments?: Attachment[];
   /** Modèle imposé (sinon celui réglé pour la tâche). Ex. Sonnet pour lire un document scanné. */
   model?: string;
+  /** Plusieurs demandes sur les mêmes documents : Claude les garde en cache quelques minutes (moins cher, plus rapide). */
+  cacheDocs?: boolean;
+  maxTokens?: number;
 }
 
 /** Message de l'enseignant : les documents d'abord, puis la consigne (ordre conseillé pour l'analyse de documents). */
-function userContent(user: string, attachments: Attachment[] = []) {
+function userContent(user: string, attachments: Attachment[] = [], cache = false) {
   if (!attachments.length) return user;
   return [
-    ...attachments.map((a) =>
-      a.mediaType === 'application/pdf'
-        ? { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: a.data }, title: a.name }
-        : { type: 'image' as const, source: { type: 'base64' as const, media_type: a.mediaType as 'image/jpeg', data: a.data } },
-    ),
+    ...attachments.map((a, i) => {
+      const mark = cache && i === attachments.length - 1 ? { cache_control: { type: 'ephemeral' as const } } : {};
+      return a.mediaType === 'application/pdf'
+        ? { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: a.data }, title: a.name, ...mark }
+        : { type: 'image' as const, source: { type: 'base64' as const, media_type: a.mediaType as 'image/jpeg', data: a.data }, ...mark };
+    }),
     { type: 'text' as const, text: user },
   ];
 }
 
 /** Demande à Claude une réponse JSON conforme au schéma. */
-export async function callClaude<T>({ task, system, user, schema, attachments, model: forced }: CallOptions): Promise<T> {
+export async function callClaude<T>({ task, system, user, schema, attachments, model: forced, cacheDocs, maxTokens }: CallOptions): Promise<T> {
   const config = getAiConfig();
   const sdk = await makeClient();
   const { client } = sdk;
   const model = forced ?? config.models[task];
   const params = {
     model,
-    max_tokens: 16000,
+    max_tokens: maxTokens ?? 16000,
     system,
-    messages: [{ role: 'user' as const, content: userContent(user, attachments) as never }],
+    messages: [{ role: 'user' as const, content: userContent(user, attachments, cacheDocs) as never }],
     output_config: { effort: 'medium' as const, format: { type: 'json_schema' as const, schema } },
   };
   try {

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, BookmarkPlus, CopyPlus, ChevronDown, ChevronRight, Copy, Film, GripVertical, Trash2 } from 'lucide-react';
 import type { Block, BlockKind, CourtId, ID, Lesson } from '../types';
 import { AiBlockTools, teachingCtx } from './AiBlockTools';
-import { aiFormatBlockText, type FormattedBlock } from '../lib/aiTasks';
+import { aiEditBlock, aiFormatBlockText, type FormattedBlock } from '../lib/aiTasks';
 import { aiReady } from '../lib/ai';
 import { IconButton, Menu, NumberInput, Select, TextArea, TextInput } from './ui';
 import { AnimationField } from './AnimationField';
@@ -167,6 +167,15 @@ export function BlockEditor({
                     const r = await aiFormatBlockText({ ...block, text }, teachingCtx(useData.getState().data, lesson));
                     aiPending.current = r;
                     return r.text;
+                  }
+                : undefined
+            }
+            aiEdit={
+              lesson && aiReady()
+                ? async (text, instruction) => {
+                    const { done, ...r } = await aiEditBlock({ ...block, text }, instruction, teachingCtx(useData.getState().data, lesson));
+                    aiPending.current = r;
+                    return { text: r.text, done };
                   }
                 : undefined
             }
