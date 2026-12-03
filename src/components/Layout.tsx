@@ -7,6 +7,7 @@ import { todayISO } from '../lib/dates';
 import { useUi } from '../store/ui';
 import { useHasRemote, useSync } from '../store/sync';
 import { Select } from './ui';
+import { MovedBanner } from './MovedBanner';
 import { cls } from '../lib/util';
 
 // Ordinateur : tout dans la barre latérale. Téléphone : les 5 écrans du quotidien en bas, Réglages en haut.
@@ -109,6 +110,7 @@ export function Layout() {
 
       <main className="main">
         <div className="page">
+          <MovedBanner />
           <Outlet />
         </div>
       </main>

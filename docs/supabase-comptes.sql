@@ -11,7 +11,10 @@ revoke all on public.carnet_config from anon, authenticated;
 
 create or replace function public.carnet_code_ok(p_code text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select coalesce(p_code, '') <> '' and exists (select 1 from carnet_config where key = 'invite' and value <> '' and value = p_code);
+  -- Espaces et majuscules ignorés (« merci-gabin 123 » = « Merci-Gabin123 »).
+  select coalesce(p_code, '') <> '' and exists (
+    select 1 from carnet_config where key = 'invite' and value <> ''
+      and lower(regexp_replace(value, '\s', '', 'g')) = lower(regexp_replace(p_code, '\s', '', 'g')));
 $$;
 revoke all on function public.carnet_code_ok(text) from public, anon, authenticated;
 

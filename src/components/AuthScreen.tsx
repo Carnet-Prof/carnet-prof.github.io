@@ -6,6 +6,7 @@ import { useVault } from '../store/vault';
 import { useSync } from '../store/sync';
 import { plural } from '../lib/util';
 import { Button, Card, Field, TextInput } from './ui';
+import { MovedBanner } from './MovedBanner';
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'code' | 'adopt' | 'newpw';
 
@@ -137,6 +138,7 @@ export function AuthScreen() {
   return (
     <div className="auth-screen">
       <Card className="stack auth-card">
+        <MovedBanner />
         <h1 className="auth-title">
           <span aria-hidden>🏐</span> Carnet prof
         </h1>

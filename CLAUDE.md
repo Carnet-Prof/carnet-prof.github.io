@@ -17,7 +17,8 @@ Nom affiché : **Carnet prof** (dépôt, dossiers, clés de stockage `carnet-eps
 - **Claude** : par défaut via la fonction Edge `carnet-ai` (`supabase/functions/carnet-ai/index.ts`, secret `ANTHROPIC_API_KEY` du projet, posé par Gabin lui-même ; vérifie session + membre, modèles et paramètres permis, recherche web seule permise (6 au plus), `fallbacks` = `default` seulement ; réponse en flux ; pas de limite d'appels, choix de Gabin, simple compteur `carnet_ai_usage`). `src/lib/ai.ts` pointe le SDK sur `…/functions/v1/carnet-ai` avec le jeton de session. Une clé personnelle réglée sur l'appareil reste possible (appel direct). Une fonction Edge gratuite est coupée vers 150 s : les très longues demandes peuvent échouer.
 - Déployer la fonction : `npx --yes supabase functions deploy carnet-ai --project-ref ifiqbefhulkuprxlifkv --no-verify-jwt --use-api --yes` (depuis ce dossier). SQL : `npx --yes supabase db query --remote=ifiqbefhulkuprxlifkv -f docs/supabase-comptes.sql --yes`.
 - **Réveil** : `.github/workflows/reveil.yml` appelle `carnet_ping` deux fois par semaine (projet gratuit mis en pause après 7 jours sans activité).
-- **Adresse** : prévue sur `carnet-prof.github.io` (organisation GitHub `carnet-prof`, à créer par Gabin). `vite.config.ts` a `base: './'` : rien à changer dans le code ; l'origine est déjà dans `ORIGINS` de `carnet-ai` et dans les adresses de retour Auth. En changeant d'adresse, les données du navigateur ne suivent pas : Gabin doit d'abord mettre ses données dans son compte sur l'ancienne adresse ; elles reviennent du compte à la connexion.
+- **Adresse** : **https://carnet-prof.github.io/**, dépôt `Carnet-Prof/carnet-prof.github.io` (remote `origin`). L'ancien dépôt `Gab1point0/carnet-eps` (remote `ancien`, ancienne adresse gab1point0.github.io/carnet-eps) reste en ligne avec le même code et affiche un bandeau vers la nouvelle adresse (`src/components/MovedBanner.tsx`) : pousser sur les deux (`git push origin main; git push ancien main`) tant qu'il existe. `vite.config.ts` a `base: './'`. Les données du navigateur ne suivent pas d'une adresse à l'autre : elles reviennent du compte à la connexion (jeton GitHub et clé personnelle à ressaisir).
+- Code d'invitation : comparaison sans espaces ni majuscules (`carnet_code_ok`).
 
 ## Modifier les données (cas le plus fréquent)
 
@@ -102,4 +103,4 @@ Conventions :
 
 ## Déploiement
 
-Push sur `main` → `.github/workflows/deploy.yml` (tests + build + Pages). `vite.config.ts` utilise `base: './'` : l'application fonctionne sous `https://<compte>.github.io/<depot>/`.
+Push sur `main` → `.github/workflows/deploy.yml` (tests + build + Pages), sur `origin` (carnet-prof.github.io) et `ancien`. `vite.config.ts` utilise `base: './'` : l'application fonctionne sous `https://<compte>.github.io/<depot>/`.
