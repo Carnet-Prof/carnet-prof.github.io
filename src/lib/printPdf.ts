@@ -167,7 +167,7 @@ export async function printPage(name: string, selector = '.print-page .sheet') {
   toast('Préparation du PDF…', { ms: 4000 });
   try {
     const blob = await buildPdf(selector);
-    const safe = name.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() || 'Carnet EPS';
+    const safe = name.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() || 'Carnet prof';
     deliver(blob, `${safe}.pdf`);
   } catch (e) {
     console.error(e);

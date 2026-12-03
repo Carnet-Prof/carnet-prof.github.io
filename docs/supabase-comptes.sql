@@ -1,8 +1,8 @@
--- Carnet EPS : comptes des enseignants (projet Supabase partagé avec Road2Fit, ses comptes servent aussi ici).
--- Accès réservé aux membres (table carnet_members) : on le devient en s'inscrivant avec le code d'invitation de Carnet EPS
--- (métadonnée app = 'carnet-eps'), ou en donnant ce code une fois connecté (carnet_join).
--- Le code lui-même n'est PAS dans ce fichier (dépôt public) : il est dans carnet_config, illisible depuis l'application.
--- Le déclencheur d'inscription check_invite (Road2Fit) est complété à part, avec les deux codes, hors du dépôt.
+-- Carnet prof : comptes des enseignants, dans son PROPRE projet Supabase (séparé de Road2Fit : aucun compte commun).
+-- Inscription seulement avec le code d'invitation (déclencheur carnet_check_invite) ; accès réservé aux membres
+-- (table carnet_members), que l'inscription remplit ; carnet_join sert si un compte existait sans être membre.
+-- Le code lui-même n'est PAS dans ce fichier (dépôt public) : il est dans carnet_config (clé 'invite'), illisible depuis
+-- l'application. Le poser : insert into carnet_config values ('invite', '…') on conflict (key) do update set value = excluded.value;
 
 -- 1) Réglages privés (code d'invitation) ----------------------------------------------------------------
 create table if not exists public.carnet_config (key text primary key, value text not null);
@@ -47,11 +47,24 @@ end $$;
 revoke all on function public.carnet_join(text) from public, anon;
 grant execute on function public.carnet_join(text) to authenticated;
 
--- Inscription avec le code de Carnet EPS : membre tout de suite (le code a déjà été vérifié par check_invite).
+-- Inscription : refusée sans le bon code (« invitation invalide », message lu par l'application).
+create or replace function public.carnet_check_invite() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not carnet_code_ok(new.raw_user_meta_data ->> 'invite') then
+    raise exception 'invitation invalide';
+  end if;
+  return new;
+end $$;
+revoke all on function public.carnet_check_invite() from public, anon, authenticated;
+drop trigger if exists carnet_check_invite on auth.users;
+create trigger carnet_check_invite before insert on auth.users for each row execute function public.carnet_check_invite();
+
+-- Puis membre tout de suite.
 create or replace function public.carnet_member_after_signup() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if coalesce(new.raw_user_meta_data ->> 'app', '') = 'carnet-eps' and carnet_code_ok(new.raw_user_meta_data ->> 'invite') then
+  if carnet_code_ok(new.raw_user_meta_data ->> 'invite') then
     insert into carnet_members (user_id) values (new.id) on conflict do nothing;
   end if;
   return new;
@@ -143,3 +156,8 @@ language sql security definer set search_path = public as $$
 $$;
 revoke all on function public.carnet_ai_log() from public, anon;
 grant execute on function public.carnet_ai_log() to authenticated;
+
+-- 5) Réveil : appelé deux fois par semaine par GitHub Actions (.github/workflows/reveil.yml), pour que le projet gratuit
+--    ne soit pas mis en pause après 7 jours sans activité (vacances).
+create or replace function public.carnet_ping() returns integer language sql stable as $$ select 1 $$;
+grant execute on function public.carnet_ping() to anon;

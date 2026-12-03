@@ -1,5 +1,5 @@
 /* ───────────────────────────────────────────────────────────────────────────
-   Carnet EPS — styles des écrans
+   Carnet prof — styles des écrans
    ─────────────────────────────────────────────────────────────────────────── */
 
 .splash { min-height: 100dvh; display: grid; place-items: center; color: var(--muted); font-weight: 600; }

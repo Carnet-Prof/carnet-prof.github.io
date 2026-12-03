@@ -5,14 +5,13 @@ import { stopVaultPersistence } from './vault';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AccountSyncError, accountStore, type AccountDb, type RemoteName, type RemoteStore } from '../lib/remote';
 
-// Comptes Carnet EPS : e-mail + mot de passe (service Auth de Supabase, projet partagé avec Road2Fit : ses comptes marchent
-// aussi ici). Chaque compte garde en ligne son carnet (compressé) et son coffre des élèves (chiffré sur l'appareil avec le
+// Comptes Carnet prof : e-mail + mot de passe (service Auth de Supabase, projet propre à Carnet prof, séparé de Road2Fit). Chaque compte garde en ligne son carnet (compressé) et son coffre des élèves (chiffré sur l'appareil avec le
 // mot de passe du coffre : le serveur ne voit jamais les noms). Claude passe par la fonction carnet-ai, avec la clé du projet.
 // Tables et règles : docs/supabase-comptes.sql.
 
-export const SUPABASE_URL = 'https://vvsmienmspftdzqykhnt.supabase.co';
+export const SUPABASE_URL = 'https://ifiqbefhulkuprxlifkv.supabase.co';
 /** Clé « publishable » : publique par conception (les règles de la base protègent les données). */
-export const SUPABASE_KEY = 'sb_publishable_D0cEBEyEtCTA6Ys1xsQKoA_-uN-BEEN';
+export const SUPABASE_KEY = 'sb_publishable_14rLvB-kNWAZgoPHFw8QgA_ywrQNJFm';
 export const AI_URL = `${SUPABASE_URL}/functions/v1/carnet-ai`;
 
 /** Compte à qui appartiennent les données de cet appareil (localStorage, et aussi IndexedDB à côté des données). */
@@ -92,7 +91,7 @@ interface AccountState {
   user: AccountUser | null;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signUp: (email: string, password: string, code: string) => Promise<SignInResult>;
-  /** Compte existant (ex. Road2Fit) : devient membre de Carnet EPS avec le code. */
+  /** Compte existant sans accès : devient membre de Carnet prof avec le code. */
   join: (code: string) => Promise<boolean>;
   /** Les données de cet appareil appartiennent désormais à ce compte. */
   adopt: (user: AccountUser) => Promise<void>;
@@ -138,7 +137,7 @@ export const useAccount = create<AccountState>((set) => ({
       if (error || !data.user) return { ok: false, error: friendlyAuthError(error) };
       // Confirmation par e-mail demandée par le projet : pas encore de session.
       if (!data.session)
-        return { ok: false, info: true, error: 'Ouvrez l’e-mail de confirmation reçu, puis revenez ici vous connecter. Si vous aviez déjà un compte (Road2Fit par exemple), connectez-vous directement avec lui.' };
+        return { ok: false, info: true, error: 'Ouvrez l’e-mail de confirmation reçu, puis revenez ici vous connecter.' };
       return { ok: true, user: { id: data.user.id, email: data.user.email ?? email.trim() }, member: await isMember(client) };
     } catch (e) {
       return { ok: false, error: friendlyAuthError(e) };
@@ -221,7 +220,7 @@ function syncError(e: unknown): AccountSyncError {
   if (e instanceof AccountSyncError) return e;
   const err = e as { code?: string; message?: string; status?: number };
   if (err?.code === '40001') return new AccountSyncError('Conflit : modifié ailleurs.', true);
-  if (err?.code === '42501') return new AccountSyncError("Ce compte n'a pas encore accès à Carnet EPS : Réglages › Compte, donnez le code d'invitation.");
+  if (err?.code === '42501') return new AccountSyncError("Ce compte n'a pas encore accès à Carnet prof : Réglages › Compte, donnez le code d'invitation.");
   if (err?.code === 'PGRST301' || err?.code === 'PGRST303' || err?.status === 401) return new AccountSyncError('Session expirée : reconnectez-vous dans Réglages › Compte.');
   if (/fetch|network|failed to/i.test(err?.message ?? '')) return new AccountSyncError('Pas de connexion au compte.');
   return new AccountSyncError(`Erreur du compte en ligne${err?.message ? ` (${err.message})` : ''}.`);

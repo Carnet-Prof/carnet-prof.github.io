@@ -38,7 +38,7 @@ export function AiSection() {
       <Card>
         <p className="muted small">
           Claude comprend votre dictée et crée des séances, des fiches et des schémas.{' '}
-          {signedIn ? <strong>Il fonctionne avec votre compte Carnet EPS : rien à régler.</strong> : 'Connectez-vous à votre compte pour l’utiliser.'}
+          {signedIn ? <strong>Il fonctionne avec votre compte Carnet prof : rien à régler.</strong> : 'Connectez-vous à votre compte pour l’utiliser.'}
         </p>
         <details open={!!config.apiKey}>
           <summary className="small">Utiliser ma propre clé d'API (facultatif)</summary>

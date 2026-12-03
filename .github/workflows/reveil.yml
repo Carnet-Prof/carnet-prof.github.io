@@ -1,0 +1,13 @@
+# Garde éveillé le projet Supabase gratuit de Carnet prof (mis en pause après 7 jours sans activité, ex. vacances).
+name: Réveil du serveur
+on:
+  schedule:
+    - cron: '17 6 * * 1,4'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fsS -X POST "https://ifiqbefhulkuprxlifkv.supabase.co/rest/v1/rpc/carnet_ping" \
+            -H "apikey: sb_publishable_14rLvB-kNWAZgoPHFw8QgA_ywrQNJFm" -H "Content-Type: application/json" -d '{}'

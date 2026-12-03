@@ -1,7 +1,7 @@
 import type { FicheSection } from './lib/fiches';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Modèle de données du Carnet EPS.
+// Modèle de données du Carnet prof.
 // Tout est sérialisable en JSON (export, import, synchronisation GitHub).
 // Chaque entité porte `updatedAt` (ms) : c'est ce qui permet de fusionner sans
 // perte les modifications faites sur le PC, le téléphone ou par Claude.

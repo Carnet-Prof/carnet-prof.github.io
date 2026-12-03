@@ -460,7 +460,7 @@ export async function buildEvalWorkbook(
   const spec = withRefs(spec0);
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Carnet EPS';
+  wb.creator = 'Carnet prof';
   // Fiche rangée par groupes : une colonne « Groupe » après le nom.
   const withGroups = !!opts.rows?.some((r) => r.group);
   // Barème filles / garçons (formule avec « fille » ou « garcon ») : une colonne « F / G », à remplir dans le tableur si la fiche est vierge.

@@ -74,7 +74,7 @@ export function Layout() {
     <div className="app">
       <aside className="sidebar">
         <NavLink to="/" className="brand">
-          <span className="brand-mark">🏐</span> Carnet EPS
+          <span className="brand-mark">🏐</span> Carnet prof
         </NavLink>
         <nav aria-label="Navigation principale">
           {NAV.map(({ to, label, icon: Icon, end }) => (

@@ -1,6 +1,6 @@
 {
-  "name": "Carnet EPS",
-  "short_name": "Carnet EPS",
+  "name": "Carnet prof",
+  "short_name": "Carnet prof",
   "description": "Classes, cycles, séances et exercices animés pour l'EPS.",
   "lang": "fr",
   "start_url": "./",

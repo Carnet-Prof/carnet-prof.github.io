@@ -138,7 +138,7 @@ export function AuthScreen() {
     <div className="auth-screen">
       <Card className="stack auth-card">
         <h1 className="auth-title">
-          <span aria-hidden>🏐</span> Carnet EPS
+          <span aria-hidden>🏐</span> Carnet prof
         </h1>
 
         {mode === 'adopt' && pending ? (
@@ -165,7 +165,7 @@ export function AuthScreen() {
           </div>
         ) : mode === 'code' ? (
           <form className="stack" onSubmit={join}>
-            <p>Ce compte existe, mais n'a pas encore accès à Carnet EPS. Tapez le code d'invitation reçu.</p>
+            <p>Ce compte existe, mais n'a pas encore accès à Carnet prof. Tapez le code d'invitation reçu.</p>
             <Field label="Code d'invitation">
               <TextInput value={code} onChange={setCode} autoCapitalize="none" autoCorrect="off" required />
             </Field>

@@ -1,4 +1,4 @@
-/* Service worker du Carnet EPS : fonctionnement hors ligne.
+/* Service worker du Carnet prof : fonctionnement hors ligne.
    - pages : réseau d'abord (3 s max), puis copie en cache ;
    - fichiers de l'application (hachés par Vite) : cache d'abord ;
    - API GitHub et calendrier officiel : jamais mis en cache. */

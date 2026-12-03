@@ -1,4 +1,4 @@
-// Endroits où le carnet et le coffre des élèves sont enregistrés en ligne : le compte Carnet EPS (Supabase) et, en plus
+// Endroits où le carnet et le coffre des élèves sont enregistrés en ligne : le compte Carnet prof (Supabase) et, en plus
 // si l'enseignant l'a réglé sur l'appareil, son dépôt GitHub privé. Même interface pour les deux : lire un fichier avec
 // sa version, l'écrire seulement si la version n'a pas changé (sinon conflit : on relit et on refusionne).
 

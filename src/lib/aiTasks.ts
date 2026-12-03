@@ -643,7 +643,7 @@ Forme (règles de l'enseignant) :
 - Pas de surcharge : 2 à 6 colonnes par bloc, 12 au plus en tout ; regroupe les critères secondaires (attitude et règles = une seule case). Les valeurs d'appui (projet, essais) comptent comme des colonnes utiles.
 - label : 6 mots au plus (en-tête de colonne).
 - bonus : seulement si l'enseignant le demande (sinon liste vide).
-- sources : textes officiels utilisés (titre et année, ou adresse web du référentiel), puis « Cycle … du Carnet EPS ».
+- sources : textes officiels utilisés (titre et année, ou adresse web du référentiel), puis « Cycle … du Carnet prof ».
 - notes : 1 ou 2 phrases sur les choix faits (répartition des points, adaptation au niveau, ce qui manquait).`;
 
 export interface EvalSheetInput {

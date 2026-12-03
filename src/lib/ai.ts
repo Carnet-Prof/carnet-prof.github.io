@@ -1,4 +1,4 @@
-// Appels à l'API Claude. Par défaut, par le compte Carnet EPS : la fonction carnet-ai (Supabase) ajoute la clé du projet,
+// Appels à l'API Claude. Par défaut, par le compte Carnet prof : la fonction carnet-ai (Supabase) ajoute la clé du projet,
 // que l'application ne voit jamais. Si une clé personnelle est réglée sur l'appareil, appel direct depuis le navigateur
 // (la clé reste dans localStorage, jamais dans les données synchronisées).
 import { AI_URL, SUPABASE_KEY, accessToken, useAccount } from '../store/account';
@@ -47,7 +47,7 @@ async function makeClient() {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const own = getAiConfig().apiKey.trim();
   if (own) return { Anthropic, own: true, client: new Anthropic({ apiKey: own, dangerouslyAllowBrowser: true }) };
-  if (!useAccount.getState().user) throw new AiError('Connectez-vous à votre compte Carnet EPS pour utiliser Claude.');
+  if (!useAccount.getState().user) throw new AiError('Connectez-vous à votre compte Carnet prof pour utiliser Claude.');
   const token = await accessToken();
   if (!token) throw new AiError('Session expirée : reconnectez-vous dans Réglages, « Compte ».');
   return {
@@ -65,10 +65,10 @@ function explain(e: unknown, { Anthropic, own }: Sdk, what = ''): never {
   if (e instanceof Anthropic.AuthenticationError) {
     if (own) throw new AiError("Clé d'API refusée : vérifiez-la dans Réglages.");
     if (/session/.test(e.message)) throw new AiError('Session expirée : reconnectez-vous dans Réglages, « Compte ».');
-    throw new AiError("Le service Claude de Carnet EPS est indisponible pour le moment. Prévenez la personne qui vous a invité.");
+    throw new AiError("Le service Claude de Carnet prof est indisponible pour le moment. Prévenez la personne qui vous a invité.");
   }
   if (e instanceof Anthropic.PermissionDeniedError) {
-    if (!own && /not_member/.test(e.message)) throw new AiError("Ce compte n'a pas encore accès à Carnet EPS : Réglages, « Compte », donnez le code d'invitation.");
+    if (!own && /not_member/.test(e.message)) throw new AiError("Ce compte n'a pas encore accès à Carnet prof : Réglages, « Compte », donnez le code d'invitation.");
     throw new AiError("Cette clé n'a pas accès à ce modèle.");
   }
   if (e instanceof Anthropic.RateLimitError) throw new AiError("Trop de demandes d'un coup : réessayez dans une minute.");

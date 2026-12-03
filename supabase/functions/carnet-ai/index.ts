@@ -1,13 +1,13 @@
-// Carnet EPS : relais entre l'application et l'API Claude (fonction Edge Supabase, projet partagé avec Road2Fit).
+// Carnet prof : relais entre l'application et l'API Claude (fonction Edge Supabase, projet propre à Carnet prof).
 // - La clé ANTHROPIC_API_KEY est un secret du projet Supabase : elle n'est jamais dans l'application.
-// - Seuls les comptes connectés ET membres de Carnet EPS (carnet_members, docs/supabase-comptes.sql) peuvent appeler.
+// - Seuls les comptes connectés ET membres de Carnet prof (carnet_members, docs/supabase-comptes.sql) peuvent appeler.
 // - L'application garde le SDK Anthropic : elle le pointe sur cette fonction (baseURL …/functions/v1/carnet-ai), qui reçoit
 //   donc POST …/carnet-ai/v1/messages. La demande est revérifiée (modèles, taille, outils permis) puis transmise telle quelle ;
 //   la réponse (y compris en flux, « stream ») est renvoyée sans être lue.
 // - Pas de limite d'appels (choix de Gabin) : chaque appel est seulement compté (carnet_ai_usage).
 // Déploiement : supabase functions deploy carnet-ai --no-verify-jwt (la session est vérifiée ici même).
 
-const ORIGINS = ["https://gab1point0.github.io", "https://carnet-eps.github.io", "http://localhost:5173", "http://localhost:4173"];
+const ORIGINS = ["https://gab1point0.github.io", "https://carnet-prof.github.io", "http://localhost:5173", "http://localhost:4173"];
 const MODELS = new Set(["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]);
 const BETAS = new Set(["server-side-fallback-2026-07-01"]);
 const KEYS = new Set(["model", "max_tokens", "system", "messages", "output_config", "tools", "tool_choice", "stream", "fallbacks", "temperature", "thinking", "stop_sequences"]);
