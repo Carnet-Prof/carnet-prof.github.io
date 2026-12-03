@@ -98,6 +98,8 @@ interface CallOptions {
   user: string;
   schema: Record<string, unknown>;
   attachments?: Attachment[];
+  /** Modèle imposé (sinon celui réglé pour la tâche). Ex. Sonnet pour lire un document scanné. */
+  model?: string;
 }
 
 /** Message de l'enseignant : les documents d'abord, puis la consigne (ordre conseillé pour l'analyse de documents). */
@@ -114,11 +116,11 @@ function userContent(user: string, attachments: Attachment[] = []) {
 }
 
 /** Demande à Claude une réponse JSON conforme au schéma. */
-export async function callClaude<T>({ task, system, user, schema, attachments }: CallOptions): Promise<T> {
+export async function callClaude<T>({ task, system, user, schema, attachments, model: forced }: CallOptions): Promise<T> {
   const config = getAiConfig();
   const sdk = await makeClient();
   const { client } = sdk;
-  const model = config.models[task];
+  const model = forced ?? config.models[task];
   const params = {
     model,
     max_tokens: 16000,

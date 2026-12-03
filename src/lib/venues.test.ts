@@ -3,7 +3,16 @@ import { availableMinutes, venueOf, venueTime } from './venues';
 import { defaultSettings } from './defaults';
 import { normalizeData } from '../store/model';
 
-const settings = defaultSettings();
+const settings = {
+  ...defaultSettings(),
+  venues: [
+    { id: 'picherettes', name: 'Gymnase', travelMinutes: 25, lockerMinutes: 5 },
+    { id: 'college', name: 'Collège', travelMinutes: 0, lockerMinutes: 5 },
+    { id: 'stade-burcq', name: 'Stade', travelMinutes: 10, lockerMinutes: 5 },
+    { id: 'piscine', name: 'Piscine', travelMinutes: null, lockerMinutes: null },
+    { id: 'jardin-ile', name: 'Jardin', travelMinutes: 5, lockerMinutes: 5 },
+  ],
+};
 const venue = (id: string) => venueOf(settings, { venueId: id });
 
 describe('lieux de séance', () => {
@@ -35,7 +44,7 @@ describe('lieux de séance', () => {
   it('ignore un lieu supprimé et complète les anciennes données', () => {
     expect(venueOf(settings, { venueId: 'disparu' })).toBeUndefined();
     const data = normalizeData({ settings: { teacher: 'x', updatedAt: 5 }, lessons: { a: { title: 'S' } } });
-    expect(data.settings.venues.map((v) => v.id)).toContain('picherettes');
+    expect(data.settings.venues).toEqual([]);
     expect(data.lessons.a.venueId).toBeNull();
   });
 });

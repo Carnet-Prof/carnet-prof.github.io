@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarOff, CalendarPlus, Check, ClipboardCheck, ClipboardList, Play, Plus, Shuffle, Sparkles, Trophy, Users } from 'lucide-react';
+import { CalendarOff, CalendarPlus, Compass, Check, ClipboardCheck, ClipboardList, Play, Plus, Shuffle, Sparkles, Trophy, Users } from 'lucide-react';
 import { Button, Card, EmptyState, PageHeader, Section } from '../components/ui';
 import { ReviewModal } from '../components/ReviewModal';
 import { TodoSection } from '../components/TodoSection';
@@ -13,6 +13,8 @@ import { TournamentModal } from '../components/TournamentModal';
 import { useData } from '../store/data';
 import { useCurrentYear, useSettings, useYearClasses, useYearLessons } from '../store/selectors';
 import { loadSample } from '../store/sample';
+import { guideDismissed } from './Onboarding';
+import { useHasRemote, useSync } from '../store/sync';
 import { newLesson } from '../store/model';
 import { confirmDialog, toast, toastUndo } from '../store/ui';
 import { holidayOn } from '../lib/holidays';
@@ -34,6 +36,12 @@ export function DashboardPage() {
   const [randomGroups, setRandomGroups] = useState(false);
   const [tournament, setTournament] = useState(false);
   const [showAllReviews, setShowAllReviews] = useState(false);
+  const hasRemote = useHasRemote();
+  const synced = useSync((s) => s.lastSync !== null);
+  // Carnet vide (nouveau compte) : le guide de démarrage s'ouvre tout seul, une fois les données du compte arrivées.
+  useEffect(() => {
+    if (!year && !guideDismissed() && (!hasRemote || synced)) navigate('/bienvenue', { replace: true });
+  }, [year, hasRemote, synced, navigate]);
   const today = todayISO();
   const nowHM = new Date().toTimeString().slice(0, 5);
 
@@ -111,8 +119,11 @@ export function DashboardPage() {
             <li>Préparez vos <strong>séances</strong>, avec des schémas animés si vous le souhaitez.</li>
           </ol>
           <div className="row">
-            <Button variant="primary" icon={<CalendarPlus size={18} />} onClick={() => setNewYear(true)}>
-              Créer l'année scolaire
+            <Button variant="primary" icon={<Compass size={18} />} onClick={() => navigate('/bienvenue')}>
+              Suivre le guide de démarrage
+            </Button>
+            <Button icon={<CalendarPlus size={18} />} onClick={() => setNewYear(true)}>
+              Créer seulement l'année
             </Button>
             <Button
               icon={<Sparkles size={18} />}

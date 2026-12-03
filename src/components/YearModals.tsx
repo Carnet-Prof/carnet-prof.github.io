@@ -23,6 +23,32 @@ export function nextYearLabel(label: string): string {
   return y ? `${y + 1}-${y + 2}` : currentSchoolYearLabel();
 }
 
+/**
+ * Crée une année scolaire et, si la zone est connue, importe les vacances officielles (rentrée et fin des cours comprises).
+ * Renvoie l'identifiant de l'année ; un toast dit si l'import a réussi.
+ */
+export async function createYearWithCalendar(label: string, start: string, end: string, zone: 'A' | 'B' | 'C' | null): Promise<string> {
+  const id = createYear(label, start, end, zone);
+  if (!zone) return id;
+  try {
+    const cal = await fetchOfficialCalendar(label, zone);
+    useData.getState().transact((tx) => {
+      const y = tx.get('years', id);
+      if (!y) return;
+      const fixed = y.holidays.filter((h) => h.kind === 'ferie');
+      tx.patch('years', id, {
+        holidays: [...cal.holidays, ...fixed].sort((a, b) => a.start.localeCompare(b.start)),
+        start: cal.rentree ?? y.start,
+        end: cal.fin ?? y.end,
+      });
+    });
+    toast('Vacances scolaires officielles importées', { tone: 'success' });
+  } catch {
+    toast('Calendrier officiel indisponible : vous pourrez saisir les vacances à la main.', { tone: 'error', ms: 6000 });
+  }
+  return id;
+}
+
 /** Création d'une année scolaire vierge. */
 export function NewYearModal({ onClose, onCreated }: { onClose: () => void; onCreated?: (id: string) => void }) {
   const initialLabel = currentSchoolYearLabel();
@@ -34,25 +60,7 @@ export function NewYearModal({ onClose, onCreated }: { onClose: () => void; onCr
 
   const create = async () => {
     setBusy(true);
-    const id = createYear(label.trim() || initialLabel, dates.start, dates.end, zone || null);
-    if (zone) {
-      try {
-        const cal = await fetchOfficialCalendar(label.trim(), zone);
-        useData.getState().transact((tx) => {
-          const y = tx.get('years', id);
-          if (!y) return;
-          const fixed = y.holidays.filter((h) => h.kind === 'ferie');
-          tx.patch('years', id, {
-            holidays: [...cal.holidays, ...fixed].sort((a, b) => a.start.localeCompare(b.start)),
-            start: cal.rentree ?? y.start,
-            end: cal.fin ?? y.end,
-          });
-        });
-        toast('Vacances scolaires officielles importées', { tone: 'success' });
-      } catch {
-        toast('Calendrier officiel indisponible : vous pourrez saisir les vacances à la main dans les Réglages.', { tone: 'error', ms: 6000 });
-      }
-    }
+    const id = await createYearWithCalendar(label.trim() || initialLabel, dates.start, dates.end, zone || null);
     setYear(id);
     onCreated?.(id);
     setBusy(false);

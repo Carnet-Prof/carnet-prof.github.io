@@ -21,6 +21,7 @@ import { FichesPage } from './pages/Fiches';
 import { FichePage, FichesHubPage } from './pages/Fiche';
 import { TodayPage } from './pages/Today';
 import { EvalFillPage } from './pages/EvalFill';
+import { OnboardingPage } from './pages/Onboarding';
 
 export function App() {
   const loaded = useData((s) => s.loaded);
@@ -45,6 +46,7 @@ export function App() {
         <Route path="/lessons/:id/evaluation" element={<EvalFillPage />} />
         <Route path="/cycles/:id/fiches" element={<FichesPage />} />
         <Route path="/fiches/:id" element={<FichePage />} />
+        <Route path="/bienvenue" element={<OnboardingPage />} />
 
         <Route element={<Layout />}>
           <Route index element={<DashboardPage />} />

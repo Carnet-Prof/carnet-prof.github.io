@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import { CopyPlus, Download, ExternalLink, FolderOpen, LogOut, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Compass, CopyPlus, Download, ExternalLink, FolderOpen, LogOut, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { Activity, AppData, CourtId, Field as FieldT, SchoolYear, Venue } from '../types';
 import { Button, Card, Field, IconButton, NumberInput, PageHeader, Section, Select, TagInput, Tabs, TextInput } from '../components/ui';
 import { DateField } from '../components/forms';
@@ -20,6 +20,7 @@ import { AiSection } from '../components/AiSection';
 import { VaultSettings } from '../components/StudentsSection';
 import { uid } from '../lib/util';
 import { plural } from '../lib/util';
+import { restartGuide } from './Onboarding';
 
 type SettingsTab = 'profil' | 'annee' | 'lieux' | 'activites' | 'ia' | 'sauvegarde';
 const TAB_KEY = 'carnet-eps:settings-tab';
@@ -582,6 +583,7 @@ function DataSection() {
 
 function AccountSection() {
   const user = useAccount((s) => s.user);
+  const navigate = useNavigate();
   const { status, error, lastSync, syncNow } = useSync();
   const [expired, setExpired] = useState(false);
   const [password, setPassword] = useState('');
@@ -653,6 +655,16 @@ function AccountSection() {
           </Button>
           <Button variant="ghost" icon={<LogOut size={16} />} onClick={() => void signOut()}>
             Se déconnecter de cet appareil
+          </Button>
+          <Button
+            variant="ghost"
+            icon={<Compass size={16} />}
+            onClick={() => {
+              restartGuide();
+              navigate('/bienvenue');
+            }}
+          >
+            Relancer le guide de démarrage
           </Button>
         </div>
         <p className={status === 'error' ? 'error-text small' : 'muted small'}>
