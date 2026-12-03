@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Film, Search } from 'lucide-react';
 import type { Exercise, ID } from '../types';
+import type { SharedExercise } from '../store/sharedLibrary';
 import { Modal, Select, TextInput } from './ui';
 import { useData } from '../store/data';
 import { activityOf, useExercises, useSettings } from '../store/selectors';
 import { BLOCK_KINDS } from '../lib/defaults';
 import { normalize } from '../lib/util';
+import { useSharedLibrary } from '../store/sharedLibrary';
+import { authorLabel } from './SharedLibrary';
 
 /** Fenêtre de choix d'une situation dans la bibliothèque. */
 export function ExercisePicker({
@@ -17,7 +20,11 @@ export function ExercisePicker({
   onPick: (ex: Exercise) => void;
   onClose: () => void;
 }) {
-  const exercises = useExercises();
+  const own = useExercises();
+  const shared = useSharedLibrary((s) => (s.joined ? s.items : []));
+  useEffect(() => useSharedLibrary.getState().refreshIfStale(), []);
+  // Les siennes d'abord, puis celles des collègues (bibliothèque collaborative).
+  const exercises: Exercise[] = useMemo(() => [...own, ...shared], [own, shared]);
   const settings = useSettings();
   const data = useData((s) => s.data);
   const [q, setQ] = useState('');
@@ -55,13 +62,14 @@ export function ExercisePicker({
           {list.map((e) => {
             const act = activityOf(data, e.activityId);
             return (
-              <button key={e.id} type="button" className="picker-item" onClick={() => onPick(e)}>
+              <button key={`${'author' in e ? (e as SharedExercise).author : ''}:${e.id}`} type="button" className="picker-item" onClick={() => onPick(e)}>
                 <span className="picker-kind" style={{ background: BLOCK_KINDS[e.kind].color }} />
                 <span className="grow">
                   <strong>{e.title || 'Sans titre'}</strong>
                   <span className="muted small">
                     {' '}
-                    {act ? `${act.emoji} ${act.name}` : ''} · {e.minutes} min
+                    {act ? `${act.emoji} ${act.name} · ` : ''}
+                    {e.minutes} min{'author' in e ? ` · par ${authorLabel(e as SharedExercise)}` : ''}
                   </span>
                 </span>
                 {e.animation && <Film size={16} className="muted" />}

@@ -30,6 +30,7 @@ export function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
+  const [library, setLibrary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, setPending] = useState<AccountUser | null>(null);
@@ -90,7 +91,7 @@ export function AuthScreen() {
   const signUp = (e: FormEvent) =>
     run(e, async () => {
       if (password.length < 8) return setMsg({ ok: false, text: 'Mot de passe trop court : 8 caractères au moins.' });
-      const r = await acc.signUp(email, password, code);
+      const r = await acc.signUp(email, password, code, library);
       if (!r.ok) {
         if (r.info) go('signin');
         return setMsg({ ok: !!r.info, text: r.error });
@@ -106,6 +107,8 @@ export function AuthScreen() {
     run(e, async () => {
       if (!pending) return go('signin');
       if (!(await acc.join(code))) return setMsg({ ok: false, text: "Code d'invitation incorrect." });
+      // Compte créé avant d'avoir le bon code : la case « bibliothèque collaborative » est appliquée maintenant.
+      if (library) await (await supabase()).rpc('carnet_set_library', { p_on: true });
       await ready(pending);
     });
 
@@ -224,6 +227,14 @@ export function AuthScreen() {
                 <Field label="Code d'invitation (donné par la personne qui vous a invité)">
                   <TextInput value={code} onChange={setCode} autoCapitalize="none" autoCorrect="off" required />
                 </Field>
+              )}
+              {mode === 'signup' && (
+                <label className="check small" style={{ alignItems: 'flex-start' }}>
+                  <input type="checkbox" style={{ marginTop: 3 }} checked={library} onChange={(e) => setLibrary(e.target.checked)} />
+                  <span>
+                    Participer à la bibliothèque collaborative : mes situations (textes, schémas) et mon nom sont visibles des collègues qui participent, et je vois les leurs. Aucune donnée d'élève. Modifiable à tout moment dans Réglages.
+                  </span>
+                </label>
               )}
               <Button type="submit" variant="primary" icon={mode === 'signin' ? <LogIn size={16} /> : <UserPlus size={16} />} disabled={busy}>
                 {busy ? '…' : mode === 'signin' ? 'Se connecter' : 'Créer mon compte'}

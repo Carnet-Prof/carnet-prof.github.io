@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FileOutput, Film, ListChecks, Plus, Search } from 'lucide-react';
+import { FileOutput, Film, ListChecks, Plus, Search, Users } from 'lucide-react';
 import { extractSituations } from '../store/actions';
 import { toast } from '../store/ui';
 import type { ID } from '../types';
@@ -12,6 +12,10 @@ import { activityOf, cycleLessons, useExercises, useSettings } from '../store/se
 import { newCycle, newExercise, newLesson } from '../store/model';
 import { BLOCK_KINDS } from '../lib/defaults';
 import { normalize, plural } from '../lib/util';
+import { useAccount } from '../store/account';
+import { useSharedLibrary, type SharedExercise } from '../store/sharedLibrary';
+import { SharedExerciseModal, authorLabel } from '../components/SharedLibrary';
+import type { Exercise } from '../types';
 
 type Tab = 'exercises' | 'lessons' | 'cycles';
 
@@ -21,7 +25,19 @@ export function LibraryPage() {
   const [activity, setActivity] = useState<ID | ''>('');
   const [level, setLevel] = useState('');
   const settings = useSettings();
-  const exercises = useExercises();
+  const own = useExercises();
+  const user = useAccount((s) => s.user);
+  const { joined, items: shared, loading: sharedLoading } = useSharedLibrary();
+  const [source, setSource] = useState<'' | 'mine' | 'shared'>('');
+  const [preview, setPreview] = useState<SharedExercise | null>(null);
+  useEffect(() => {
+    if (user) useSharedLibrary.getState().refreshIfStale();
+  }, [user]);
+  // Bibliothèque collaborative : ses situations, puis celles des collègues (lecture seule).
+  const exercises: Exercise[] = useMemo(
+    () => (!joined ? own : source === 'mine' ? own : source === 'shared' ? shared : [...own, ...shared]),
+    [own, shared, joined, source],
+  );
   const data = useData((s) => s.data);
   const navigate = useNavigate();
   const [selecting, setSelecting] = useState(false);
@@ -119,7 +135,7 @@ export function LibraryPage() {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: 'exercises', label: `Situations (${exercises.length})` },
+            { id: 'exercises', label: `Situations (${own.length}${joined ? ` + ${shared.length}` : ''})` },
             { id: 'lessons', label: `Séances (${Object.values(data.lessons).filter((l) => l.classId === null).length})` },
             { id: 'cycles', label: `Cycles (${Object.values(data.cycles).filter((c) => c.classId === null).length})` },
           ]}
@@ -143,17 +159,36 @@ export function LibraryPage() {
           placeholder="Tous les niveaux"
           options={[...settings.levels.map((l) => ({ value: l, label: l })), { value: '__none', label: 'Niveau non précisé' }]}
         />
+        {tab === 'exercises' && joined && (
+          <Select<string>
+            value={source}
+            onChange={(v) => setSource(v as typeof source)}
+            placeholder={`Toutes (${own.length + shared.length})`}
+            options={[
+              { value: 'mine', label: `Les miennes (${own.length})` },
+              { value: 'shared', label: `Des collègues (${shared.length})` },
+            ]}
+          />
+        )}
       </div>
+      {tab === 'exercises' && user && joined === false && (
+        <div className="callout small">
+          <Users size={15} /> Bibliothèque collaborative : partagez vos situations avec les collègues qui participent et voyez les leurs.{' '}
+          <Link to="/settings">Participer (Réglages)</Link>
+        </div>
+      )}
+      {tab === 'exercises' && joined && sharedLoading && !shared.length && <p className="muted small">Chargement des situations des collègues…</p>}
 
       {tab === 'exercises' &&
         (filteredExercises.length === 0 ? (
-          <EmptyState icon="🎯" title={exercises.length ? 'Aucune situation ne correspond' : 'Votre bibliothèque de situations est vide'} action={<Button variant="primary" icon={<Plus size={18} />} onClick={create}>Créer une situation</Button>}>
+          <EmptyState icon="🎯" title={exercises.length ? 'Aucune situation ne correspond' : source === 'shared' ? 'Aucune situation partagée par les collègues pour le moment' : 'Votre bibliothèque de situations est vide'} action={<Button variant="primary" icon={<Plus size={18} />} onClick={create}>Créer une situation</Button>}>
             Chaque situation peut contenir un schéma animé réutilisable dans toutes vos séances. Vous pouvez aussi enregistrer un bloc existant depuis une séance.
           </EmptyState>
         ) : (
           <div className="grid grid-cards">
-            {filteredExercises.map((e) => (
-              <Link key={e.id} to={`/exercises/${e.id}`} className="ex-card">
+            {filteredExercises.map((e) => {
+              const from = 'author' in e ? (e as SharedExercise) : null;
+              const inner = (
                 <Card className="card-click ex-card-inner">
                   <div className="ex-thumb">
                     {e.animation ? <FrameThumb animation={e.animation} /> : <div className="ex-thumb-empty">{activityOf(data, e.activityId)?.emoji ?? '🎯'}</div>}
@@ -172,9 +207,23 @@ export function LibraryPage() {
                       <Chip key={lv}>{lv}</Chip>
                     ))}
                   </div>
+                  {from && (
+                    <span className="muted small">
+                      <Users size={12} /> par {authorLabel(from)}
+                    </span>
+                  )}
                 </Card>
-              </Link>
-            ))}
+              );
+              return from ? (
+                <button key={`${from.author}:${e.id}`} type="button" className="ex-card ex-card-shared" onClick={() => setPreview(from)}>
+                  {inner}
+                </button>
+              ) : (
+                <Link key={e.id} to={`/exercises/${e.id}`} className="ex-card">
+                  {inner}
+                </Link>
+              );
+            })}
           </div>
         ))}
 
@@ -260,6 +309,7 @@ export function LibraryPage() {
             ))}
           </div>
         ))}
+      {preview && <SharedExerciseModal exercise={preview} onClose={() => setPreview(null)} />}
     </>
   );
 }

@@ -21,6 +21,7 @@ import { VaultSettings } from '../components/StudentsSection';
 import { uid } from '../lib/util';
 import { plural } from '../lib/util';
 import { restartGuide } from './Onboarding';
+import { SharedLibrarySettings } from '../components/SharedLibrary';
 
 type SettingsTab = 'profil' | 'annee' | 'lieux' | 'activites' | 'ia' | 'sauvegarde';
 const TAB_KEY = 'carnet-eps:settings-tab';
@@ -92,6 +93,7 @@ export function SettingsPage() {
       {tab === 'sauvegarde' && (
         <>
           <AccountSection />
+          <SharedLibrarySettings />
           <SyncSection />
           <VaultSettings />
           <DataSection />

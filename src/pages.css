@@ -132,6 +132,7 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; font-
 .search-box-lg .input { min-height: 50px; font-size: 1.05rem; }
 .ex-card { color: inherit; display: block; }
 .ex-card:hover { text-decoration: none; }
+.ex-card-shared { background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .ex-card-inner, .ex-card .card { display: flex; flex-direction: column; gap: 8px; height: 100%; }
 .ex-thumb { position: relative; border-radius: 10px; overflow: hidden; line-height: 0; background: var(--surface-2); aspect-ratio: 16 / 9; display: grid; place-items: center; }
 .ex-thumb .stage { height: 100%; border-radius: 0; }

@@ -90,7 +90,7 @@ interface AccountState {
   /** Propriétaire des données de cet appareil (gardé hors ligne). null = écran de connexion. */
   user: AccountUser | null;
   signIn: (email: string, password: string) => Promise<SignInResult>;
-  signUp: (email: string, password: string, code: string) => Promise<SignInResult>;
+  signUp: (email: string, password: string, code: string, library?: boolean) => Promise<SignInResult>;
   /** Compte existant sans accès : devient membre de Carnet prof avec le code. */
   join: (code: string) => Promise<boolean>;
   /** Les données de cet appareil appartiennent désormais à ce compte. */
@@ -126,13 +126,13 @@ export const useAccount = create<AccountState>((set) => ({
     }
   },
 
-  async signUp(email, password, code) {
+  async signUp(email, password, code, library = false) {
     try {
       const client = await supabase();
       const { data, error } = await client.auth.signUp({
         email: email.trim(),
         password,
-        options: { data: { invite: code.trim(), app: 'carnet-eps' }, emailRedirectTo: location.origin + location.pathname },
+        options: { data: { invite: code.trim(), app: 'carnet-eps', library: library ? 'true' : 'false' }, emailRedirectTo: location.origin + location.pathname },
       });
       if (error || !data.user) return { ok: false, error: friendlyAuthError(error) };
       // Confirmation par e-mail demandée par le projet : pas encore de session.
