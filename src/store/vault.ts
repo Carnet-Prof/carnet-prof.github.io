@@ -247,9 +247,11 @@ export async function syncVault(store: RemoteStore): Promise<void> {
         const parsed = JSON.parse(remoteFile.content);
         if (isEnvelope(parsed)) remote = parsed;
       } catch {
-        /* fichier abîmé : on le remplace par notre version */
+        /* illisible : voir ci-dessous */
       }
     }
+    // Le coffre existe en ligne mais n'a pas pu être lu : on n'écrit jamais par-dessus (les élèves des autres appareils).
+    if (remoteFile.sha && !remote) throw new Error('Le coffre des élèves en ligne n’a pas pu être lu : synchronisation interrompue pour ne rien écraser.');
     const st = useVault.getState();
     if (st.status !== 'open' || !key) {
       if (remote && st.status !== 'loading') useVault.setState({ remote, status: st.status === 'none' ? 'locked' : st.status });

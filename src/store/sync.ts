@@ -130,12 +130,23 @@ export async function runSync(store: RemoteStore): Promise<void> {
     const local: AppData = useData.getState().data;
 
     let remoteData: AppData | null = null;
+    // Le fichier existe (il a une version) mais son contenu n'a pas pu être lu : on n'écrit surtout pas par-dessus.
+    if (remote.sha && !remote.content?.trim()) {
+      throw new Error('Le carnet en ligne n’a pas pu être lu : synchronisation interrompue pour ne rien écraser. Réessayez dans un moment.');
+    }
     if (remote.content) {
+      let parsed: unknown;
       try {
-        remoteData = normalizeData(JSON.parse(remote.content));
+        parsed = JSON.parse(remote.content);
       } catch {
         throw new Error("Le fichier distant n'est pas un JSON valide : synchronisation interrompue pour ne rien écraser.");
       }
+      // Un JSON qui n'est pas un carnet deviendrait un carnet vide, et la fusion écraserait tout : on s'arrête.
+      const p = parsed as { schemaVersion?: unknown; settings?: unknown } | null;
+      if (!p || typeof p !== 'object' || p.schemaVersion !== 1 || !p.settings || typeof p.settings !== 'object') {
+        throw new Error('Le carnet en ligne n’a pas pu être lu : synchronisation interrompue pour ne rien écraser. Réessayez dans un moment.');
+      }
+      remoteData = normalizeData(parsed);
     }
 
     const merged = remoteData ? mergeData(local, remoteData) : local;

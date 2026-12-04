@@ -95,8 +95,9 @@ export async function getFile(cfg: GithubConfig): Promise<RemoteFile> {
   if (json.content && json.encoding === 'base64') {
     return { content: fromBase64(json.content), sha: json.sha };
   }
-  // Fichier > 1 Mo : l'API ne renvoie pas le contenu en base64, on passe par le format brut.
-  const raw = await fetch(url(cfg) + `?ref=${encodeURIComponent(cfg.branch)}`, {
+  // Fichier > 1 Mo : l'API ne renvoie pas le contenu en base64. On lit le contenu de CETTE version précise (blob), pour
+  // ne jamais fusionner avec un contenu plus ancien que la version qu'on remplacera ensuite.
+  const raw = await fetch(`${API}/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/git/blobs/${json.sha}`, {
     headers: { ...headers(cfg), Accept: 'application/vnd.github.raw+json' },
     cache: 'no-store',
   });
