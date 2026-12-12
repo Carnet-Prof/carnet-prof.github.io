@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ClipboardPaste, Lock, NotebookPen, Plus, X } from 'lucide-react';
+import { ClipboardPaste, Copy, Lock, NotebookPen, Plus, X } from 'lucide-react';
 import type { Klass } from '../types';
 import { useStudents, useVault } from '../store/vault';
-import { confirmDialog, toastUndo } from '../store/ui';
+import { confirmDialog, toast, toastUndo } from '../store/ui';
 import { parseRoster } from '../lib/privateData';
 import { uid } from '../lib/util';
 import { Button, Card, IconButton, Modal, Section, TextArea } from './ui';
@@ -24,6 +24,16 @@ export function StudentsSection({ klass }: { klass: Klass }) {
   // Garçon / fille : cocher une case, la recocher l'enlève (pour les barèmes différenciés).
   const setSex = (id: string, sex: 'F' | 'G') =>
     set(students.map((x) => (x.id !== id ? x : x.sex === sex ? { id: x.id, name: x.name } : { ...x, sex })));
+  // Copie les noms, un par ligne (le même format que « Coller une liste »), pour les coller ailleurs.
+  const copyList = async () => {
+    const names = students.map((s) => s.name.trim()).filter(Boolean);
+    try {
+      await navigator.clipboard.writeText(names.join('\n'));
+      toast(`Liste copiée : ${names.length} élève${names.length > 1 ? 's' : ''}.`, { tone: 'success' });
+    } catch {
+      toast("La copie n'a pas fonctionné sur cet appareil.");
+    }
+  };
   const girls = students.filter((s) => s.sex === 'F').length;
   const boys = students.filter((s) => s.sex === 'G').length;
 
@@ -94,6 +104,11 @@ export function StudentsSection({ klass }: { klass: Klass }) {
               <Button size="sm" icon={<ClipboardPaste size={15} />} onClick={() => setPasting(true)}>
                 Coller une liste
               </Button>
+              {students.length > 0 && (
+                <Button size="sm" icon={<Copy size={15} />} onClick={() => void copyList()}>
+                  Copier la liste d'élèves
+                </Button>
+              )}
             </div>
           </Card>
         )}
