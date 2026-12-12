@@ -186,6 +186,8 @@ export interface Lesson extends Meta {
   grading: Grading | null;
   /** Fiche d'évaluation (tableur) préparée par Claude pour cette séance. */
   evalSheet: import('./lib/evalSheet').EvalSheetSpec | null;
+  /** Google Sheet d'où la fiche a été remplie (« Remplir depuis Google Sheets ») : lien seul, aucun nom d'élève. */
+  evalSheetUrl?: string;
   /** Propositions d'ajustement (issues du bilan précédent) déjà acceptées ou refusées. */
   proposalsDone: string[];
   /** Tâches à faire avant cette séance, ajoutées à la main. */

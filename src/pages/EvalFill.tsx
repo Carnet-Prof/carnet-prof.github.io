@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Download, Info } from 'lucide-react';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Download, FileSpreadsheet, Info } from 'lucide-react';
 import type { ID, Lesson } from '../types';
 import { useData } from '../store/data';
 import { useStudents, useVault } from '../store/vault';
@@ -8,6 +8,7 @@ import { activityOf } from '../store/selectors';
 import { toast } from '../store/ui';
 import { Button, Card, Modal } from '../components/ui';
 import { VaultGate } from '../components/VaultGate';
+import { SheetImportModal } from '../components/SheetImport';
 import { GroupSelect, GroupsBar, groupColor } from '../components/GroupsTools';
 import { Check, ChoiceCell, ComputedCell, EditableComputedCell, LEVEL_COLORS, LevelPicker, NumberCell, TextCell } from '../components/EvalCells';
 import { byGroup } from '../lib/grouping';
@@ -45,6 +46,9 @@ export function EvalFillPage() {
   const grouping = useVault((s) => s.doc.groups[id]);
   // « Un groupe à la fois » : numéro du groupe affiché, ou null pour tous.
   const [one, setOne] = useState<number | null>(null);
+  const [query] = useSearchParams();
+  const [importing, setImporting] = useState(() => query.get('sheets') === '1');
+  const vaultOpen = useVault((s) => s.status === 'open');
   const spec: EvalSheetSpec | null = lesson?.evalSheet ? withRefs(lesson.evalSheet) : null;
   // Notes de toute la classe d'un coup : rangs et statistiques de classe dépendent des autres élèves.
   const results = useMemo(() => {
@@ -174,6 +178,9 @@ export function EvalFillPage() {
             {klass?.name} · {filled}/{students.length} élèves
           </span>
         </div>
+        <Button size="sm" icon={<FileSpreadsheet size={15} />} onClick={() => setImporting(true)} disabled={!vaultOpen || !students.length} title="Remplir depuis Google Sheets">
+          Sheets
+        </Button>
         <Button size="sm" icon={<Download size={15} />} onClick={exportXlsx} disabled={!spec || !students.length}>
           Excel
         </Button>
@@ -185,6 +192,13 @@ export function EvalFillPage() {
             <Card>
               <p>Cette séance n'a pas encore de fiche d'évaluation.</p>
               <Link to={`/lessons/${lesson.id}`}>Préparer la fiche depuis la séance →</Link>
+              {students.length > 0 && (
+                <p>
+                  <Button size="sm" icon={<FileSpreadsheet size={15} />} onClick={() => setImporting(true)}>
+                    Ou la reprendre d’un Google Sheet
+                  </Button>
+                </p>
+              )}
             </Card>
           ) : !students.length ? (
             <Card>
@@ -364,6 +378,7 @@ export function EvalFillPage() {
         </VaultGate>
       </div>
 
+      {importing && vaultOpen && students.length > 0 && <SheetImportModal lesson={lesson} students={students} onClose={() => setImporting(false)} />}
       {info && spec && <CriterionInfo lesson={lesson} spec={spec} block={info.block} criterion={info.criterion} students={students} onClose={() => setInfo(null)} />}
     </div>
   );

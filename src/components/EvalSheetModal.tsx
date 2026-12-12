@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ClipboardCheck, Copy, Download, Eye, FileText, Image, Loader, Paperclip, Pencil, RefreshCw, Sparkles, X } from 'lucide-react';
+import { ClipboardCheck, Copy, Download, Eye, FileSpreadsheet, FileText, Image, Loader, Paperclip, Pencil, RefreshCw, Sparkles, X } from 'lucide-react';
 import { EvalSheetEditor, cleanEvalSheet } from './EvalSheetEditor';
 import type { Lesson } from '../types';
 import { useData } from '../store/data';
@@ -152,6 +152,9 @@ export function EvalSheetModal({ lesson, onClose }: { lesson: Lesson; onClose: (
       onClose={onClose}
       footer={
         <>
+          <Button icon={<FileSpreadsheet size={16} />} onClick={() => navigate(`/lessons/${lesson.id}/evaluation?sheets=1`)} disabled={!!step} title="Remplir depuis un Google Sheet (lien)">
+            Google Sheets
+          </Button>
           <Button icon={<Download size={16} />} onClick={download} disabled={!spec || !!step}>
             Excel
           </Button>
