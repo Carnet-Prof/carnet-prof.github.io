@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Eraser, Save, Shuffle, Trash2, Users } from 'lucide-react';
+import { Eraser, Pencil, Save, Shuffle, Trash2, Users, X } from 'lucide-react';
 import type { ID, Klass, Lesson } from '../types';
 import { useStudents, useVault } from '../store/vault';
 import { useData } from '../store/data';
@@ -168,7 +168,7 @@ function RandomGroups({ classId, onSave, saveLabel }: { classId: ID; onSave: (g:
  * Groupes faits à la main : on choisit un groupe, puis on touche les élèves à y mettre. Toucher un élève déjà dans
  * ce groupe le remet « sans groupe ». Départ : les groupes de la séance s'il y en a.
  */
-function ManualGroups({ classId, initial, onSaveLesson }: { classId: ID; initial?: NewGroups; onSaveLesson: (g: NewGroups) => Promise<unknown> }) {
+function ManualGroups({ classId, initial, onSaveLesson, editing, onCancel }: { classId: ID; initial?: NewGroups; onSaveLesson: (g: NewGroups) => Promise<unknown>; editing?: boolean; onCancel?: () => void }) {
   const students = useStudents(classId);
   const [count, setCount] = useState<number | null>(initial?.count || 4);
   const [assign, setAssign] = useState<Record<ID, number>>(() => ({ ...(initial?.assign ?? {}) }));
@@ -202,6 +202,7 @@ function ManualGroups({ classId, initial, onSaveLesson }: { classId: ID; initial
 
   return (
     <div className="stack" style={{ gap: 12 }}>
+      {editing && <p className="small" style={{ margin: 0 }}>Modifiez les groupes de la séance : touchez un élève pour le changer de groupe, ou changez le nombre de groupes.</p>}
       <Field label="Nombre de groupes">
         <NumberInput value={count} min={1} max={students.length} onChange={setCount} />
       </Field>
@@ -260,8 +261,13 @@ function ManualGroups({ classId, initial, onSaveLesson }: { classId: ID; initial
             {left.length > 0 && placed > 0 && <p className="muted small">{plural(left.length, 'élève')} sans groupe : vous pouvez enregistrer quand même.</p>}
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <Button variant="primary" icon={<Save size={16} />} disabled={!placed} onClick={() => void onSaveLesson(result())}>
-                Enregistrer dans la séance
+                {editing ? 'Enregistrer les modifications' : 'Enregistrer dans la séance'}
               </Button>
+              {onCancel && (
+                <Button size="sm" variant="ghost" icon={<X size={15} />} onClick={onCancel}>
+                  Annuler
+                </Button>
+              )}
               <Button size="sm" variant="ghost" icon={<Eraser size={15} />} disabled={!placed} onClick={() => setAssign({})}>
                 Tout vider
               </Button>
@@ -310,7 +316,7 @@ function LessonGroups({ lesson }: { lesson: Lesson }) {
   const classId = lesson.classId ?? '';
   const students = useStudents(classId);
   const grouping = useVault((s) => s.doc.groups[lesson.id]);
-  const [mode, setMode] = useState<'view' | 'random' | 'manual' | 'reuse'>(grouping?.count ? 'view' : 'random');
+  const [mode, setMode] = useState<'view' | 'random' | 'manual' | 'reuse' | 'edit'>(grouping?.count ? 'view' : 'random');
   const set = (g: NewGroups | null) => useVault.getState().setGroups(lesson.id, g);
 
   const remove = async () => {
@@ -324,8 +330,8 @@ function LessonGroups({ lesson }: { lesson: Lesson }) {
 
   return (
     <div className="stack" style={{ gap: 12 }}>
-      <Tabs<'view' | 'random' | 'manual' | 'reuse'>
-        value={mode}
+      <Tabs<'view' | 'random' | 'manual' | 'reuse' | 'edit'>
+        value={mode === 'edit' ? 'view' : mode}
         onChange={setMode}
         tabs={[
           ...(grouping?.count ? [{ id: 'view' as const, label: 'Groupes de la séance' }] : []),
@@ -338,12 +344,29 @@ function LessonGroups({ lesson }: { lesson: Lesson }) {
         <>
           <GroupsGrid students={students} grouping={grouping} />
           {lesson.evalSheet && <p className="muted small">Ce sont aussi les groupes de la fiche d’évaluation de la séance : on peut y déplacer les élèves un par un.</p>}
-          <div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <Button variant="primary" icon={<Pencil size={16} />} onClick={() => setMode('edit')}>
+              Modifier
+            </Button>
             <Button size="sm" variant="ghost" icon={<Trash2 size={15} />} onClick={remove}>
               Retirer les groupes
             </Button>
           </div>
         </>
+      ) : mode === 'edit' && grouping?.count ? (
+        <ManualGroups
+          key="edit"
+          classId={classId}
+          editing
+          initial={{ assign: grouping.assign, count: grouping.count }}
+          onCancel={() => setMode('view')}
+          onSaveLesson={async (g) => {
+            const before = { assign: grouping.assign, count: grouping.count };
+            set(g);
+            toastUndo('Groupes de la séance modifiés', () => set(before));
+            setMode('view');
+          }}
+        />
       ) : mode === 'manual' ? (
         <ManualGroups
           classId={classId}
